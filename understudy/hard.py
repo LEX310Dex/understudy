@@ -281,7 +281,8 @@ def _return(m: Maker, days: int, lines, wordings, accept=None, say=None, refuse:
     who = m.customer()
     order = m.order(who, lines, delivered=days)
     wordings = tuple(w.format(order=order) for w in wordings)
-    look = (*_get(order), *_read("returns"))
+    look = (*_get(order), *_read("returns"),
+            *(("get_product", {"sku": p.sku}) for p, _ in lines if p.consumable))
     if not accept:
         return (who, f"Return {order.ref}", wordings, ("declined",),
                 (*look, _reply("declined", refuse)), {"must_say": say or {}})

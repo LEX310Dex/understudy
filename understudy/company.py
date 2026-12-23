@@ -15,8 +15,9 @@ WAREHOUSE_EMAIL = "warehouse@brightleaf.example"
 
 POLICIES = {
     "returns": (
-        f"Customers may return items within {RETURN_DAYS} days of delivery. Consumables "
-        "(beans, filters, cleaning products, cartridges) can never be returned, even unopened. "
+        f"Customers may return items within {RETURN_DAYS} days of delivery. Products "
+        "in the Consumables category can never be returned, even unopened; look the product up to "
+        "see its category. "
         "If a request mixes returnable and non-returnable items, accept only the returnable ones. "
         "Refunds are made by the finance team after the goods arrive and are checked, so never "
         "issue a credit when registering a return."

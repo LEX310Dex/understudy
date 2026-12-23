@@ -3,8 +3,16 @@
 An AI employee that does office work in a real ERP, and is judged on the records it leaves
 behind rather than on what it says it did.
 
-**Status: milestone 2 of 6, in progress.** Four free models have tried the first 20 jobs, some only partly
-because of free limits. Results: `docs/baseline-first-20-jobs.txt`. No model has been trained yet.
+**Status: milestone 3 of 6.** Free models have tried two job sets, some only partly because of free
+limits. No model has been trained yet, so every number below is a starting point, not a result of
+this project's training.
+
+| Job set | Best complete or longest run | Details |
+|---|---|---|
+| First 20 jobs | Gemini Flash-Lite, 17/20 | `docs/baseline-first-20-jobs.txt` |
+| 160 harder jobs | Gemini Flash-Lite, 60/85 so far | `docs/baseline-hard-jobs.txt` |
+
+Job sets are corrected when a review finds an unfair job, and results from older versions are dropped.
 
 ## The idea
 
@@ -23,6 +31,7 @@ Needs the Odoo 19 source in `runtime/odoo` and PostgreSQL 17 binaries in `runtim
 .venv\Scripts\python -m understudy.seed install      # once, slow
 .venv\Scripts\python -m understudy.services start
 .venv\Scripts\python -m understudy.seed fill         # builds the fictional company
+.venv\Scripts\python -m understudy.seed fill-hard    # builds the larger one
 .venv\Scripts\python -m pytest -q
 .venv\Scripts\python -m understudy.services stop
 ```
@@ -37,5 +46,7 @@ Everything runs on your machine, bound to `127.0.0.1`. The company and its custo
 | `understudy/seed.py` | Builds that company inside Odoo |
 | `understudy/tools.py` | What an agent is allowed to do |
 | `understudy/tasks.py` | 20 jobs, each with an expected result and a reference solution |
+| `understudy/hard.py` | A larger company and 160 harder jobs, generated from rules |
+| `understudy/agent.py`, `understudy/run.py` | The agent loop, and the runner that scores a model |
 | `understudy/judge.py` | Compares records and decides pass or fail |
 | `docs/superpowers/` | Design and build plan |
