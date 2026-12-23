@@ -12,6 +12,7 @@ from understudy import services
 from understudy.client import Client
 from understudy.hard import NOVEL, SITUATIONS, build
 from understudy.judge import grade, snapshot
+from understudy.office import OdooOffice
 from understudy.room import Room
 from understudy.tools import Desk
 
@@ -54,7 +55,7 @@ def test_every_reference_solution_passes_in_odoo():
     try:
         room.fresh()
         for task in TASKS:
-            desk = Desk(room.name)
+            desk = Desk(OdooOffice(room.name))
             results = [desk.call(*step) for step in task.solution]
             problems += [f"{task.id}: {r['error']}" for r in results if "error" in r]
             conversation = replace(task, adds=(), removes=())

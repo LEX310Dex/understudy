@@ -19,7 +19,7 @@ class StubDesk(Desk):
     """The real dispatch and reply rules, without a database."""
 
     def __init__(self) -> None:
-        self.approvals, self.sent, self.trace = [], None, []
+        super().__init__(office=None)
 
     def get_order(self, order: str) -> dict:
         return {"order": order, "status": "not shipped"}

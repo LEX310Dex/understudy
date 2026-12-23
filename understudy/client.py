@@ -11,12 +11,9 @@ import json
 from typing import Any
 
 from .services import ODOO_PORT, passwords
+from .tools import OfficeError
 
 LOGINS = {"admin": "admin", "agent": "agent@brightleaf.example"}
-
-
-class OdooError(Exception):
-    """Odoo refused a request. The message is safe to show to an agent."""
 
 
 class Client:
@@ -43,7 +40,7 @@ class Client:
             raise
         if "error" in answer:
             data = answer["error"].get("data") or {}
-            raise OdooError(data.get("message") or answer["error"]["message"])
+            raise OfficeError(data.get("message") or answer["error"]["message"])
         return answer.get("result")
 
     def call(self, model: str, method: str, *args: Any, **kwargs: Any) -> Any:

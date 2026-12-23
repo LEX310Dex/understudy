@@ -10,8 +10,10 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from .client import Client
+if TYPE_CHECKING:  # the judge itself needs no database
+    from .client import Client
 
 Facts = Counter
 
@@ -43,6 +45,7 @@ def purchase_fact(supplier: str, sku: str, quantity: float, state: str = "purcha
 
 
 def snapshot(c: Client) -> Facts:
+    """Every business fact currently recorded in Odoo."""
     facts: Facts = Counter()
     sku = {p["id"]: p["default_code"]
            for p in c.search_read("product.product", [], ["default_code"])}

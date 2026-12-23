@@ -2,6 +2,7 @@
 
     python -m understudy.run hydrogen                  # first 20 jobs, continuing where it stopped
     python -m understudy.run hydrogen --hard           # the 160 harder jobs
+    python -m understudy.run local --hard --sim        # without Odoo, for example on Kaggle
     python -m understudy.run hydrogen --only status-open
     python -m understudy.run --report                  # compare every recorded model
 
@@ -23,10 +24,10 @@ from . import company as co
 from .agent import SYSTEM, TOOLS, ChatModel, ModelUnavailable, run_job
 from .judge import grade
 from .hard import NOVEL, build
-from .room import Room
-from .services import GOLDEN, GOLDEN_HARD, ROOT
+from .sim import SimRoom
 from .tasks import Task, build_tasks
 
+ROOT = Path(__file__).resolve().parent.parent
 RUNS = ROOT / "runs"
 GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai"
 GROQ = "https://api.groq.com/openai/v1"
@@ -77,7 +78,7 @@ def read(path: Path) -> dict[str, dict]:
     return {row["task"]: row for row in rows if row["version"] == current.get(row["task"])}
 
 
-def run_task(model, room: Room, task: Task) -> dict:
+def run_task(model, room, task: Task) -> dict:
     desk = room.fresh()
     try:
         run = run_job(model, desk, task.sender, task.subject, task.body)
@@ -89,6 +90,14 @@ def run_task(model, room: Room, task: Task) -> dict:
     return {"task": task.id, "version": version(task), "job": task.job, "passed": verdict.passed,
             "problems": list(verdict.problems), "stopped": run.stopped, "steps": run.steps,
             "tokens": run.tokens, "reply": desk.sent, "trace": desk.trace}
+
+
+def open_room(hard: bool, sim: bool):
+    if sim:
+        return SimRoom(build()[0] if hard else co.CORE)
+    from .room import Room  # needs PostgreSQL and Odoo, which Kaggle does not have
+    from .services import GOLDEN, GOLDEN_HARD
+    return Room(f"t_run_{os.getpid()}", GOLDEN_HARD if hard else GOLDEN, independent=hard)
 
 
 def interval(passed: int, total: int) -> tuple[float, float]:
@@ -128,6 +137,7 @@ def main() -> None:
     parser.add_argument("model", nargs="?", choices=MODELS)
     parser.add_argument("--only", nargs="+", metavar="TASK")
     parser.add_argument("--hard", action="store_true")
+    parser.add_argument("--sim", action="store_true", help="use the practice office, not Odoo")
     parser.add_argument("--report", action="store_true")
     options = parser.parse_args()
     if options.model:
@@ -143,8 +153,7 @@ def main() -> None:
         RUNS.mkdir(exist_ok=True)
         finished = read(path)
         waiting = [tasks[name] for name in options.only or tasks if name not in finished]
-        room = Room(f"t_run_{os.getpid()}", GOLDEN_HARD if options.hard else GOLDEN,
-                    independent=options.hard)
+        room = open_room(options.hard, options.sim)
         try:
             for task in waiting:
                 row = run_task(model, room, task)

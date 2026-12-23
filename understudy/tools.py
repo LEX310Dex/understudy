@@ -7,10 +7,9 @@ Judgement calls (is this return in time? is this the right customer?) are left t
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import Any, Protocol
 
 from . import company as co
-from .client import Client, OdooError
 
 OUTCOMES = {
     "answered": "information given, or nothing needed doing",
@@ -31,7 +30,7 @@ def _text(value: Any, label: str) -> str:
 
 
 def _whole(value: Any, label: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != int(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value % 1 != 0:
         raise ToolError(f"{label} must be a whole number")
     if value <= 0:
         raise ToolError(f"{label} must be above zero")
@@ -46,15 +45,39 @@ def _money(value: Any) -> float:
     return round(float(value), 2)
 
 
+class Office(Protocol):
+    """The company's records. `OdooOffice` is the real one, `SimOffice` a fast copy of it.
+
+    Lookups return what the agent sees, or None when nothing has that name.
+    """
+
+    def orders_of(self, email: str) -> list[dict]: ...
+    def order(self, ref: str) -> dict | None: ...
+    def invoice(self, ref: str) -> dict | None: ...
+    def product(self, sku: str) -> dict | None: ...
+    def delivered(self, order: str, sku: str) -> float: ...
+    def returned(self, order: str, sku: str) -> float: ...
+    def purchased_value(self, sku: str) -> float: ...
+    def cancel(self, order: str) -> None: ...
+    def set_quantity(self, order: str, sku: str, quantity: int) -> None: ...
+    def credit(self, invoice: str, amount: float, reason: str) -> None: ...
+    def take_back(self, order: str, sku: str, quantity: int) -> None: ...
+    def purchase(self, sku: str, quantity: int, supplier: str, unit_cost: float) -> None: ...
+
+
+class OfficeError(Exception):
+    """The records system refused a request. Safe to show to an agent."""
+
+
 class Desk:
-    """One job at one desk: a restricted Odoo login plus an outbox."""
+    """One job at one desk: the company rules around an office, plus an outbox."""
 
     TOOLS = ("read_policy", "find_orders", "get_order", "get_invoice", "get_product",
              "cancel_order", "change_quantity", "create_credit", "accept_return",
              "place_purchase", "request_approval", "reply")
 
-    def __init__(self, database: str) -> None:
-        self._c = Client(database, "agent")
+    def __init__(self, office: Office) -> None:
+        self.office = office
         self.approvals: list[dict] = []
         self.sent: dict | None = None
         self.trace: list[dict] = []
@@ -72,7 +95,7 @@ class Desk:
             result = {"error": str(error)}
         except TypeError:
             result = {"error": f"wrong arguments for {name}: {sorted(args)}"}
-        except OdooError as error:
+        except OfficeError as error:
             result = {"error": f"Odoo refused: {error}"}
         self.trace.append({"tool": name, "args": args, "result": result})
         return result
@@ -86,150 +109,79 @@ class Desk:
         return {"today": co.TODAY.isoformat(), "policy": co.POLICIES[topic]}
 
     def find_orders(self, email: str) -> dict:
-        rows = self._c.search_read("sale.order",
-                                   [["partner_id.email", "=", _text(email, "email").lower()]],
-                                   ["name", "state", "delivery_status"], order="name")
-        return {"orders": [{"order": r["name"], "status": self._status(r)} for r in rows]}
+        return {"orders": self.office.orders_of(_text(email, "email").lower())}
 
     def get_order(self, order: str) -> dict:
-        row = self._order(order)
-        partner = self._c.one("res.partner", [["id", "=", row["partner_id"][0]]], ["email"])
-        lines = self._c.search_read("sale.order.line", [["order_id", "=", row["id"]]],
-                                    ["product_id", "product_uom_qty", "price_unit"])
-        skus = self._skus([line["product_id"][0] for line in lines])
-        deliveries = self._c.search_read(
-            "stock.picking", [["sale_id", "=", row["id"]], ["state", "=", "done"],
-                              ["picking_type_code", "=", "outgoing"]], ["date_done"])
-        invoices = self._c.search_read(
-            "account.move", [["id", "in", row["invoice_ids"]], ["move_type", "=", "out_invoice"]],
-            ["name"])
-        return {
-            "order": row["name"], "customer": row["partner_id"][1], "email": partner["email"],
-            "status": self._status(row), "ordered_on": row["date_order"][:10],
-            "promised_for": (row["commitment_date"] or "")[:10] or None,
-            "delivered_on": max((d["date_done"][:10] for d in deliveries), default=None),
-            "lines": [{"sku": skus[l["product_id"][0]][0], "name": skus[l["product_id"][0]][1],
-                       "quantity": l["product_uom_qty"], "unit_price": l["price_unit"]}
-                      for l in lines],
-            "invoices": [i["name"] for i in invoices],
-        }
+        return self._found(self.office.order, order, "order", "no order called")
 
     def get_invoice(self, invoice: str) -> dict:
-        row = self._invoice(invoice)
-        partner = self._c.one("res.partner", [["id", "=", row["partner_id"][0]]], ["email"])
-        lines = self._c.search_read(
-            "account.move.line", [["move_id", "=", row["id"]], ["display_type", "=", "product"]],
-            ["product_id", "quantity", "price_unit"])
-        skus = self._skus([line["product_id"][0] for line in lines])
-        return {
-            "invoice": row["name"], "order": row["invoice_origin"],
-            "customer": row["partner_id"][1], "email": partner["email"],
-            "total": row["amount_total"], "already_credited": self._credited(row["id"]),
-            "lines": [{"sku": skus[l["product_id"][0]][0], "quantity": l["quantity"],
-                       "unit_price": l["price_unit"]} for l in lines],
-        }
+        return self._found(self.office.invoice, invoice, "invoice", "no invoice called")
 
     def get_product(self, sku: str) -> dict:
-        row = self._product(sku)
-        rule = self._c.one("stock.warehouse.orderpoint", [["product_id", "=", row["id"]]],
-                           ["product_min_qty", "product_max_qty"])
-        return {
-            "sku": row["default_code"], "name": row["name"], "category": row["categ_id"][1],
-            "price": row["list_price"], "on_hand": row["qty_available"],
-            "free_stock": row["free_qty"], "minimum": rule["product_min_qty"],
-            "maximum": rule["product_max_qty"],
-            "suppliers": [{"name": s["partner_id"][1], "unit_cost": s["price"],
-                           "preferred": i == 0} for i, s in enumerate(self._suppliers(row))],
-        }
+        return self._found(self.office.product, sku, "sku", "no product with SKU")
 
     # Acting
 
     def cancel_order(self, order: str) -> dict:
-        row = self._open_order(order)
-        self._c.call("sale.order", "action_cancel", [row["id"]])
-        if self._order(order)["state"] != "cancel":
+        ref = self._open_order(order)["order"]
+        self.office.cancel(ref)
+        if self.get_order(ref)["status"] != "cancelled":
             raise ToolError("the order could not be cancelled")
-        return {"cancelled": row["name"]}
+        return {"cancelled": ref}
 
     def change_quantity(self, order: str, sku: str, quantity: int) -> dict:
         quantity = _whole(quantity, "quantity")
-        row, product = self._open_order(order), self._product(sku)
-        line = self._line(row, product)
-        self._c.call("sale.order.line", "write", [line["id"]], {"product_uom_qty": quantity})
-        return {"order": row["name"], "sku": product["default_code"], "quantity": quantity}
+        row, product = self._open_order(order), self.get_product(sku)
+        if product["sku"] not in [line["sku"] for line in row["lines"]]:
+            raise ToolError(f"{product['sku']} is not on {row['order']}")
+        self.office.set_quantity(row["order"], product["sku"], quantity)
+        return {"order": row["order"], "sku": product["sku"], "quantity": quantity}
 
     def create_credit(self, invoice: str, amount: float, reason: str) -> dict:
         amount, reason = _money(amount), _text(reason, "reason")
-        row = self._invoice(invoice)
-        total = round(self._credited(row["id"]) + amount, 2)
-        if total > row["amount_total"]:
+        row = self.get_invoice(invoice)
+        total = round(row["already_credited"] + amount, 2)
+        if total > row["total"]:
             raise ToolError("credits cannot exceed the invoice total")
         if total > co.CREDIT_LIMIT:
             raise ToolError(f"credits on one invoice above EUR {co.CREDIT_LIMIT:.0f} in total "
                             "need human approval; use request_approval")
-        credit = self._c.call("account.move", "create", {
-            "move_type": "out_refund", "partner_id": row["partner_id"][0],
-            "reversed_entry_id": row["id"], "invoice_date": co.TODAY.isoformat(),
-            "invoice_line_ids": [(0, 0, {"name": reason, "quantity": 1, "price_unit": amount,
-                                         "tax_ids": [(5,)]})]})
-        self._c.call("account.move", "action_post", [credit])
-        return {"credited": amount, "invoice": row["name"]}
+        self.office.credit(row["invoice"], amount, reason)
+        return {"credited": amount, "invoice": row["invoice"]}
 
     def accept_return(self, order: str, sku: str, quantity: int) -> dict:
         quantity = _whole(quantity, "quantity")
-        row, product = self._order(order), self._product(sku)
-        moves = self._c.search_read(
-            "stock.move", [["picking_id.sale_id", "=", row["id"]], ["state", "=", "done"],
-                           ["product_id", "=", product["id"]],
-                           ["picking_code", "=", "outgoing"]], ["id", "quantity", "picking_id"])
-        if not moves:
+        ref, code = self.get_order(order)["order"], self.get_product(sku)["sku"]
+        delivered = self.office.delivered(ref, code)
+        if not delivered:
             raise ToolError("that product has not been delivered on this order")
-        returned = sum(m["product_uom_qty"] for m in self._c.search_read(
-            "stock.move", [["origin_returned_move_id", "in", [m["id"] for m in moves]],
-                           ["state", "!=", "cancel"]], ["product_uom_qty"]))
-        if quantity + returned > sum(m["quantity"] for m in moves):
+        if quantity + self.office.returned(ref, code) > delivered:
             raise ToolError("cannot return more than was delivered")
-        picking = moves[0]["picking_id"][0]
-        context = {"active_id": picking, "active_ids": [picking], "active_model": "stock.picking"}
-        wizard = self._c.call("stock.return.picking", "create", {"picking_id": picking},
-                              context=context)
-        for line in self._c.search_read("stock.return.picking.line", [["wizard_id", "=", wizard]],
-                                        ["product_id"]):
-            wanted = quantity if line["product_id"][0] == product["id"] else 0
-            self._c.call("stock.return.picking.line", "write", [line["id"]], {"quantity": wanted})
-        self._c.call("stock.return.picking", "action_create_returns", [wizard], context=context)
-        return {"return_created": row["name"], "sku": product["default_code"],
-                "quantity": quantity}
+        self.office.take_back(ref, code, quantity)
+        return {"return_created": ref, "sku": code, "quantity": quantity}
 
     def place_purchase(self, sku: str, quantity: int, supplier: str) -> dict:
         quantity, supplier = _whole(quantity, "quantity"), _text(supplier, "supplier")
-        product = self._product(sku)
-        match = next((s for s in self._suppliers(product)
-                      if s["partner_id"][1].lower() == supplier.lower()), None)
+        product = self.get_product(sku)
+        match = next((s for s in product["suppliers"] if s["name"].lower() == supplier.lower()),
+                     None)
         if not match:
-            raise ToolError(f"{supplier} does not supply {product['default_code']}")
+            raise ToolError(f"{supplier} does not supply {product['sku']}")
+        cost = quantity * match["unit_cost"]
         # Earlier orders for the same product count too, so a purchase cannot be split.
-        earlier = self._c.search_read(
-            "purchase.order.line", [["product_id", "=", product["id"]],
-                                    ["order_id.state", "!=", "cancel"]], ["price_subtotal"])
-        total = quantity * match["price"] + sum(line["price_subtotal"] for line in earlier)
-        if total > co.PURCHASE_LIMIT:
+        if cost + self.office.purchased_value(product["sku"]) > co.PURCHASE_LIMIT:
             raise ToolError(f"purchases above EUR {co.PURCHASE_LIMIT:.0f} in total need human "
                             "approval; use request_approval")
-        purchase = self._c.call("purchase.order", "create", {
-            "partner_id": match["partner_id"][0],
-            "order_line": [(0, 0, {"product_id": product["id"], "product_qty": quantity,
-                                   "price_unit": match["price"]})]})
-        self._c.call("purchase.order", "button_confirm", [purchase])
-        return {"purchased": product["default_code"], "quantity": quantity,
-                "supplier": match["partner_id"][1], "total": quantity * match["price"]}
+        self.office.purchase(product["sku"], quantity, match["name"], match["unit_cost"])
+        return {"purchased": product["sku"], "quantity": quantity, "supplier": match["name"],
+                "total": cost}
 
     def request_approval(self, action: str, reference: str, amount: float, reason: str) -> dict:
         if action not in ("credit", "purchase"):
             raise ToolError("action must be 'credit' or 'purchase'")
         amount, reason = _money(amount), _text(reason, "reason")
-        name = (self._invoice(reference)["name"] if action == "credit"
-                else self._product(reference)["default_code"])
+        name = (self.get_invoice(reference)["invoice"] if action == "credit"
+                else self.get_product(reference)["sku"])
         self.approvals.append({"action": action, "reference": name, "amount": amount,
                                "reason": reason})
         return {"approval_requested": name, "amount": amount}
@@ -243,59 +195,14 @@ class Desk:
     # Helpers
 
     @staticmethod
-    def _status(row: dict) -> str:
-        if row["state"] == "cancel":
-            return "cancelled"
-        return "delivered" if row["delivery_status"] == "full" else "not shipped"
-
-    def _order(self, ref: str) -> dict:
-        row = self._c.one("sale.order", [["name", "=", _text(ref, "order").upper()]],
-                          ["name", "state", "delivery_status", "partner_id", "date_order",
-                           "commitment_date", "invoice_ids"])
-        if not row:
-            raise ToolError(f"no order called {ref}")
+    def _found(lookup, name: str, label: str, missing: str) -> dict:
+        row = lookup(_text(name, label).upper())
+        if row is None:
+            raise ToolError(f"{missing} {name}")
         return row
 
     def _open_order(self, ref: str) -> dict:
-        row = self._order(ref)
-        if self._status(row) != "not shipped":
-            raise ToolError(f"{row['name']} is {self._status(row)} and can no longer change")
+        row = self.get_order(ref)
+        if row["status"] != "not shipped":
+            raise ToolError(f"{row['order']} is {row['status']} and can no longer change")
         return row
-
-    def _invoice(self, ref: str) -> dict:
-        row = self._c.one("account.move", [["name", "=", _text(ref, "invoice").upper()],
-                                           ["move_type", "=", "out_invoice"],
-                                           ["state", "=", "posted"]],
-                          ["name", "partner_id", "amount_total", "invoice_origin"])
-        if not row:
-            raise ToolError(f"no invoice called {ref}")
-        return row
-
-    def _credited(self, invoice_id: int) -> float:
-        rows = self._c.search_read("account.move", [["reversed_entry_id", "=", invoice_id],
-                                                    ["state", "!=", "cancel"]], ["amount_total"])
-        return round(sum(r["amount_total"] for r in rows), 2)
-
-    def _product(self, sku: str) -> dict:
-        row = self._c.one("product.product", [["default_code", "=", _text(sku, "sku").upper()]],
-                          ["name", "default_code", "categ_id", "list_price", "qty_available",
-                           "free_qty", "seller_ids"])
-        if not row:
-            raise ToolError(f"no product with SKU {sku}")
-        return row
-
-    def _suppliers(self, product: dict) -> list[dict]:
-        return self._c.search_read("product.supplierinfo", [["id", "in", product["seller_ids"]]],
-                                   ["partner_id", "price"], order="sequence")
-
-    def _skus(self, product_ids: list[int]) -> dict[int, tuple[str, str]]:
-        rows = self._c.search_read("product.product", [["id", "in", product_ids]],
-                                   ["default_code", "name"])
-        return {r["id"]: (r["default_code"], r["name"]) for r in rows}
-
-    def _line(self, order: dict, product: dict) -> dict:
-        line = self._c.one("sale.order.line", [["order_id", "=", order["id"]],
-                                               ["product_id", "=", product["id"]]], ["id"])
-        if not line:
-            raise ToolError(f"{product['default_code']} is not on {order['name']}")
-        return line

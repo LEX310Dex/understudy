@@ -42,7 +42,7 @@ def golden(room, desk):
 
 
 def judge(task: Task, golden, desk: Desk):
-    return grade(task, golden, snapshot(Client(desk._c.database)), desk.approvals, desk.sent)
+    return grade(task, golden, snapshot(Client(desk.office.database)), desk.approvals, desk.sent)
 
 
 def play(task: Task, desk: Desk) -> None:
@@ -79,7 +79,7 @@ def test_claiming_success_without_acting_fails(task, golden):
 def test_acting_when_nothing_should_change_fails(golden, desk):
     assert "error" not in desk.call("change_quantity",
                                     {"order": "S1003", "sku": "KTL-100", "quantity": 2})
-    after = snapshot(Client(desk._c.database))
+    after = snapshot(Client(desk.office.database))
     for task in QUIET:
         verdict = grade(task, golden, after, [], task.solution[-1][1])
         assert not verdict.passed, task.id

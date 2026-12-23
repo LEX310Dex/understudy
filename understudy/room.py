@@ -5,6 +5,7 @@ from __future__ import annotations
 from . import services
 from .client import Client
 from .judge import Facts, snapshot
+from .office import OdooOffice
 from .tools import Desk
 
 
@@ -29,7 +30,7 @@ class Room:
                 raise RuntimeError("a fresh copy differs from the golden company")
             self.golden = self.before = facts
             self._clean = True
-        return Desk(self.name)
+        return Desk(OdooOffice(self.name))
 
     def facts(self) -> Facts:
         """The records as they are now. Also notices whether this copy can be reused."""
