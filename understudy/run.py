@@ -133,7 +133,9 @@ def main() -> None:
     if options.model:
         load_env()
         model = make_model(options.model)
-        tasks = {task.id: task for task in (build()[1] if options.hard else build_tasks())}
+        # One job of every situation first, so a run cut short by a quota is still representative.
+        chosen = sorted(build()[1], key=lambda t: t.id[-1]) if options.hard else build_tasks()
+        tasks = {task.id: task for task in chosen}
         unknown = set(options.only or ()) - set(tasks)
         if unknown:
             sys.exit(f"unknown tasks: {', '.join(sorted(unknown))}")
