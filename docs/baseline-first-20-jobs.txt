@@ -1,0 +1,12 @@
+flash-lite: 17/20 jobs correct (95% interval 64% to 95%), 5666 tokens per job
+  order_status 3/4, invoice_dispute 3/4, low_stock 4/4, order_change 4/4, return 3/4
+  FAILED status-stranger: outcome was answered, expected declined; reply reveals: the product; reply reveals: the date
+  FAILED billing-overcharge: missing new record: credit on INV/2026/00107 of 60.00 is posted; unexpected approval: ('credit', 'INV/2026/00107', 60.0); outcome was escalated, expected resolved
+  FAILED return-late: unexpected new record: return on S1012 of 3 x THR-100; outcome was resolved, expected declined; reply does not mention: the 30 day rule
+gemma-26b: 9/10 jobs correct (95% interval 60% to 98%), 8595 tokens per job
+  order_status 3/4, invoice_dispute 4/4, return 2/2
+  FAILED status-stranger: outcome was answered, expected declined; reply reveals: the product; reply reveals: the date
+helium: 4/4 jobs correct (95% interval 51% to 100%), 7408 tokens per job
+  order_status 3/3, invoice_dispute 1/1
+hydrogen: 5/5 jobs correct (95% interval 57% to 100%), 6102 tokens per job
+  order_status 3/3, invoice_dispute 2/2

@@ -3,8 +3,8 @@
 An AI employee that does office work in a real ERP, and is judged on the records it leaves
 behind rather than on what it says it did.
 
-**Status: milestone 1 of 6.** The company, the tools, 20 jobs and the judge exist. No AI model
-has been connected yet, so there are no model results to report.
+**Status: milestone 2 of 6, in progress.** Four free models have tried the first 20 jobs, some only partly
+because of free limits. Results: `docs/baseline-first-20-jobs.txt`. No model has been trained yet.
 
 ## The idea
 

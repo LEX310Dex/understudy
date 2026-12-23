@@ -81,7 +81,7 @@ def _status_jobs() -> list[Task]:
              must_not_say={"the customer": "harbor", "the product": "kettle|KTL",
                            "the date": _on(s1003.promised)}),
         Task("status-list", "order_status", "several orders, one finished", _email("S1004"),
-             "Open orders", "Which of our orders are still on the way? Please list only those.",
+             "Open orders", "Which of our orders have not been delivered yet? Please list only those.",
              ("answered",),
              (("find_orders", {"email": _email("S1004")}),
               _reply("answered", "Two orders are still open: S1004 and S1005.")),

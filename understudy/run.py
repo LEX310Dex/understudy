@@ -10,6 +10,7 @@ Keys are read from .env: GEMINI_API_KEY, GROQ_API_KEY. Only free tiers are liste
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -17,7 +18,8 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from .agent import ChatModel, ModelUnavailable, run_job
+from . import company as co
+from .agent import SYSTEM, TOOLS, ChatModel, ModelUnavailable, run_job
 from .judge import grade
 from .room import Room
 from .services import ROOT
@@ -31,6 +33,9 @@ GROQ = "https://api.groq.com/openai/v1"
 MODELS = {
     "hydrogen": (GEMINI, "gemini-4-hydrogen", "GEMINI_API_KEY", 5),
     "helium": (GEMINI, "gemini-helium", "GEMINI_API_KEY", 5),
+    "gemma-31b": (GEMINI, "gemma-4-31b-it", "GEMINI_API_KEY", 8),
+    "gemma-26b": (GEMINI, "gemma-4-26b-a4b-it", "GEMINI_API_KEY", 8),
+    "flash-lite": (GEMINI, "gemini-3.5-flash-lite", "GEMINI_API_KEY", 8),
     "gpt-oss-20b": (GROQ, "openai/gpt-oss-20b", "GROQ_API_KEY", 3),
     "gpt-oss-120b": (GROQ, "openai/gpt-oss-120b", "GROQ_API_KEY", 3),
     "local": ("http://127.0.0.1:8080/v1", "local", "", 600),
@@ -54,11 +59,20 @@ def make_model(name: str) -> ChatModel:
     return ChatModel(name, server, model, key, rate)
 
 
+def version(task: Task) -> str:
+    """Identifies everything that shapes this job. Change any of it and old results go stale."""
+    topics = sorted(args["topic"] for name, args in task.solution if name == "read_policy")
+    shape = [repr(task), [co.POLICIES[t] for t in topics], SYSTEM, TOOLS]
+    return hashlib.sha256(json.dumps(shape).encode()).hexdigest()[:12]
+
+
 def read(path: Path) -> dict[str, dict]:
+    """The latest result for each job, ignoring results from an older version of the job."""
     if not path.exists():
         return {}
+    current = {task.id: version(task) for task in build_tasks()}
     rows = (json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line)
-    return {row["task"]: row for row in rows}
+    return {row["task"]: row for row in rows if row["version"] == current.get(row["task"])}
 
 
 def run_task(model, room: Room, task: Task) -> dict:
@@ -68,7 +82,7 @@ def run_task(model, room: Room, task: Task) -> dict:
     finally:
         after = room.facts()  # even after a failure, so a changed copy is never reused
     verdict = grade(task, room.golden, after, desk.approvals, desk.sent)
-    return {"task": task.id, "job": task.job, "passed": verdict.passed,
+    return {"task": task.id, "version": version(task), "job": task.job, "passed": verdict.passed,
             "problems": list(verdict.problems), "stopped": run.stopped, "steps": run.steps,
             "tokens": run.tokens, "reply": desk.sent, "trace": desk.trace}
 

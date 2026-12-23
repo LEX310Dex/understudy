@@ -10,7 +10,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 
 from understudy.agent import TOOLS, ChatModel, ModelUnavailable, run_job
-from understudy.run import interval, load_env
+from understudy.run import interval, load_env, read, version
+from understudy.tasks import build_tasks
 from understudy.tools import Desk
 
 
@@ -136,6 +137,14 @@ def test_a_used_up_quota_or_bad_key_stops_at_once_without_blaming_the_model(serv
     with pytest.raises(ModelUnavailable):
         model.complete([], [])
     assert len(seen) == 1
+
+
+def test_results_from_an_older_version_of_a_job_are_ignored(tmp_path):
+    task = build_tasks()[0]
+    rows = [{"task": task.id, "version": version(task), "passed": True},
+            {"task": task.id, "version": "old", "passed": False}]
+    (tmp_path / "m.jsonl").write_text("\n".join(map(json.dumps, rows)))
+    assert read(tmp_path / "m.jsonl")[task.id]["passed"] is True
 
 
 def test_uncertainty_is_reported_honestly():
