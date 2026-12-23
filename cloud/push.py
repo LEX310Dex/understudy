@@ -28,7 +28,11 @@ WORK = ROOT / "runtime" / "kaggle"
 KAGGLE = Path(sys.executable).with_name("kaggle.exe" if os.name == "nt" else "kaggle")
 
 # Only what a job without Odoo needs.
-MODULES = ("__init__", "agent", "company", "hard", "judge", "run", "sim", "tasks", "tools")
+MODULES = ("__init__", "agent", "company", "hard", "judge", "practice", "run", "sim", "tasks",
+           "tools")
+
+# Jobs that read the output of an earlier job.
+INPUTS = {"train": ["practice"]}
 
 UNPACK = '''import base64, io, sys, zipfile
 zipfile.ZipFile(io.BytesIO(base64.b64decode("""{payload}"""))).extractall("/kaggle/working/src")
@@ -88,7 +92,8 @@ def main() -> None:
             "id": name, "title": f"understudy-{job}", "code_file": "job.py", "language": "python",
             "kernel_type": "script", "is_private": "true", "enable_gpu": "true",
             "enable_internet": "true", "machine_shape": "NvidiaTeslaT4",
-            "dataset_sources": [], "competition_sources": [], "kernel_sources": [],
+            "dataset_sources": [], "competition_sources": [],
+            "kernel_sources": [f"{name.split('/')[0]}/understudy-{j}" for j in INPUTS.get(job, [])],
             "model_sources": []}), encoding="utf-8")
         print(kaggle("kernels", "push", "-p", str(folder), "--accelerator", "NvidiaTeslaT4"))
     else:

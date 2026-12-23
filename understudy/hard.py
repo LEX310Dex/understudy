@@ -26,6 +26,10 @@ STYLES = ("Compact", "Classic", "Studio", "Barista", "Nordic", "Heavy-Duty", "Sl
 FIRST = ("Alder", "Beacon", "Cobalt", "Delta", "Ember", "Falcon", "Granite", "Hazel", "Indigo",
          "Juniper", "Keystone", "Lantern", "Meridian", "Nimbus", "Onyx", "Prairie", "Quartz",
          "Raven", "Saffron", "Tundra", "Umber", "Velvet", "Walnut", "Zephyr")
+# Practice companies use other names, order numbers and product codes than the test company.
+PRACTICE_FIRST = ("Arbor", "Basalt", "Cinder", "Dune", "Elm", "Fjord", "Garnet", "Harbor",
+                  "Iris", "Jasper", "Kestrel", "Lumen", "Maple", "Nova", "Orchid", "Pebble",
+                  "Quill", "Ridge", "Sable", "Thistle", "Union", "Vale", "Wren", "Yarrow")
 SECOND = ("Studio", "Clinic", "Partners", "Labs", "Logistics", "Academy", "Media", "Advisors")
 SUPPLIERS = ("Lumen Appliances", "Northgate Furnishings", "Alta Roasters", "Paperworks")
 
@@ -33,12 +37,13 @@ SUPPLIERS = ("Lumen Appliances", "Northgate Furnishings", "Alta Roasters", "Pape
 class Maker:
     """Creates records on demand and remembers them, so jobs and company always agree."""
 
-    def __init__(self, seed: int) -> None:
+    def __init__(self, seed: int, practice: bool = False) -> None:
         self.rng = random.Random(seed)
+        self.refs, self.skus = (5001, 600) if practice else (3001, 300)
         self.products: list[Product] = []
         self.orders: list[Order] = []
         self.customers: dict[str, str] = {}
-        names = [f"{a} {b}" for a in FIRST for b in SECOND]
+        names = [f"{a} {b}" for a in (PRACTICE_FIRST if practice else FIRST) for b in SECOND]
         self.rng.shuffle(names)
         self._names = iter(names)
         labels = [(s, n) for s in STYLES for n in EQUIPMENT + CONSUMABLES]
@@ -59,7 +64,7 @@ class Maker:
         style, noun = next(self._labels[consumable])
         price = price or self.rng.randrange(20, 240)
         first, second = self.rng.sample(SUPPLIERS, 2)
-        made = Product(f"{noun[:3].upper()}-{300 + len(self.products)}", f"{style} {noun}",
+        made = Product(f"{noun[:3].upper()}-{self.skus + len(self.products)}", f"{style} {noun}",
                        price, cost or max(4, price // 2), on_hand, minimum, maximum,
                        (first, second), consumable)
         self.products.append(made)
@@ -76,14 +81,14 @@ class Maker:
     def order(self, customer: str, lines: list[tuple[Product, int]], delivered: int | None = None,
               billed: dict[str, float] | None = None) -> Order:
         """`delivered` counts days before today; without it the order is still open."""
-        ref = f"S{3001 + len(self.orders)}"
+        ref = f"S{self.refs + len(self.orders)}"
         done = co.TODAY - timedelta(days=delivered) if delivered is not None else None
         made = Order(
             ref, customer,
             (done - timedelta(days=4)) if done else co.TODAY - timedelta(days=self.rng.randint(1, 6)),
             tuple((p.sku, q) for p, q in lines),
             promised=None if done else co.TODAY + timedelta(days=self.rng.randint(2, 12)),
-            delivered=done, invoice=f"INV/2026/{3001 + len(self.orders):05d}" if done else None,
+            delivered=done, invoice=f"INV/2026/{self.refs + len(self.orders):05d}" if done else None,
             billed=billed or {})
         self.orders.append(made)
         return made
@@ -544,8 +549,9 @@ NOVEL = {builder.__name__ for _, builder, novel in SITUATIONS if novel}
 
 
 @cache
-def build(seed: int = SEED, per_situation: int = PER_SITUATION) -> tuple[World, tuple[Task, ...]]:
-    maker, tasks = Maker(seed), []
+def build(seed: int = SEED, per_situation: int = PER_SITUATION,
+          practice: bool = False) -> tuple[World, tuple[Task, ...]]:
+    maker, tasks = Maker(seed, practice), []
     for job, builder, _ in SITUATIONS:
         for i in range(per_situation):
             who, subject, wordings, outcomes, solution, rest = builder(maker, i)

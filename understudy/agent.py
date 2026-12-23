@@ -151,10 +151,10 @@ def _arguments(raw: Any) -> dict | None:
 
 
 def run_job(model: Model, desk: Desk, sender: str, subject: str, body: str,
-            max_steps: int = MAX_STEPS) -> Run:
+            max_steps: int = MAX_STEPS, system: str = SYSTEM) -> Run:
     """Let the model work until it replies, gives up or runs out of steps."""
     messages: list[dict] = [
-        {"role": "system", "content": SYSTEM},
+        {"role": "system", "content": system},
         {"role": "user", "content": f"From: {sender}\nSubject: {subject}\n\n{body}"},
     ]
     tokens, reminded = 0, False
