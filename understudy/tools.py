@@ -7,11 +7,10 @@ Judgement calls (is this return in time? is this the right customer?) are left t
 from __future__ import annotations
 
 import math
-import xmlrpc.client
 from typing import Any
 
 from . import company as co
-from .client import Client
+from .client import Client, OdooError
 
 OUTCOMES = {
     "answered": "information given, or nothing needed doing",
@@ -73,9 +72,8 @@ class Desk:
             result = {"error": str(error)}
         except TypeError:
             result = {"error": f"wrong arguments for {name}: {sorted(args)}"}
-        except xmlrpc.client.Fault as fault:
-            last = fault.faultString.strip().splitlines()[-1]
-            result = {"error": f"Odoo refused: {last}"}
+        except OdooError as error:
+            result = {"error": f"Odoo refused: {error}"}
         self.trace.append({"tool": name, "args": args, "result": result})
         return result
 

@@ -32,6 +32,7 @@ def install() -> None:
                                   "--stop-after-init", "--no-http"),
             env=services._env(), stdout=log, stderr=log, check=True,
         )
+    _set_admin_password(BASE)
 
 
 def _sql(database: str, statements: list[tuple[str, tuple]]) -> None:
@@ -188,7 +189,6 @@ def check(c: Client) -> None:
 def fill() -> None:
     services.start()
     services.clone(BUILD, BASE)
-    _set_admin_password(BUILD)
     c = Client(BUILD)
     _setup_company(c)
     products = _setup_catalogue(c)

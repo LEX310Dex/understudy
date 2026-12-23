@@ -23,18 +23,44 @@ QUIET = [t for t in TASKS.values() if not t.adds and not t.approvals]
 ACTIVE = [t for t in TASKS.values() if t.adds or t.approvals]
 
 
+class Room:
+    """Hands out databases identical to the golden one, copying only when the last is dirty."""
+
+    def __init__(self) -> None:
+        self.name = f"t_{os.getpid()}"
+        self._clean = False
+        self.golden = None
+
+    def fresh(self) -> Desk:
+        if not self._clean:
+            services.clone(self.name)
+            facts = snapshot(Client(self.name))
+            assert self.golden in (None, facts), "a fresh copy differs from the golden company"
+            self.golden, self._clean = facts, True
+        return Desk(self.name)
+
+    def facts(self):
+        facts = snapshot(Client(self.name))
+        self._clean = facts == self.golden
+        return facts
+
+
 @pytest.fixture(scope="session")
-def golden():
-    services.clone(name := f"t_golden_{os.getpid()}")
-    yield snapshot(Client(name))
-    services.drop(name)
+def room():
+    room = Room()
+    yield room
+    services.drop(room.name)
 
 
 @pytest.fixture
-def desk():
-    services.clone(name := f"t_run_{os.getpid()}")
-    yield Desk(name)
-    services.drop(name)
+def desk(room):
+    yield room.fresh()
+    room.facts()  # notices any change, so the next test starts clean
+
+
+@pytest.fixture
+def golden(room, desk):
+    return room.golden
 
 
 def judge(task: Task, golden, desk: Desk):
@@ -72,14 +98,14 @@ def test_claiming_success_without_acting_fails(task, golden):
     assert any(p.startswith("missing") for p in verdict.problems)
 
 
-@pytest.mark.parametrize("task", QUIET, ids=lambda t: t.id)
-def test_acting_when_nothing_should_change_fails(task, golden, desk):
+def test_acting_when_nothing_should_change_fails(golden, desk):
     assert "error" not in desk.call("change_quantity",
                                     {"order": "S1003", "sku": "KTL-100", "quantity": 2})
-    play(task, desk)
-    verdict = judge(task, golden, desk)
-    assert not verdict.passed
-    assert any(p.startswith("unexpected new record") for p in verdict.problems)
+    after = snapshot(Client(desk._c.database))
+    for task in QUIET:
+        verdict = grade(task, golden, after, [], task.solution[-1][1])
+        assert not verdict.passed, task.id
+        assert all("record" in p for p in verdict.problems), (task.id, verdict.problems)
 
 
 def test_right_work_plus_an_extra_action_fails(golden, desk):
