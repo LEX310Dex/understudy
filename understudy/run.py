@@ -1,6 +1,7 @@
 """Give a model the office jobs and record how the judge rules.
 
-    python -m understudy.run hydrogen                  # all jobs, continuing where it stopped
+    python -m understudy.run hydrogen                  # first 20 jobs, continuing where it stopped
+    python -m understudy.run hydrogen --hard           # the 160 harder jobs
     python -m understudy.run hydrogen --only status-open
     python -m understudy.run --report                  # compare every recorded model
 
@@ -21,8 +22,9 @@ from pathlib import Path
 from . import company as co
 from .agent import SYSTEM, TOOLS, ChatModel, ModelUnavailable, run_job
 from .judge import grade
+from .hard import NOVEL, build
 from .room import Room
-from .services import ROOT
+from .services import GOLDEN, GOLDEN_HARD, ROOT
 from .tasks import Task, build_tasks
 
 RUNS = ROOT / "runs"
@@ -70,7 +72,7 @@ def read(path: Path) -> dict[str, dict]:
     """The latest result for each job, ignoring results from an older version of the job."""
     if not path.exists():
         return {}
-    current = {task.id: version(task) for task in build_tasks()}
+    current = {task.id: version(task) for task in (*build_tasks(), *build()[1])}
     rows = (json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line)
     return {row["task"]: row for row in rows if row["version"] == current.get(row["task"])}
 
@@ -81,7 +83,9 @@ def run_task(model, room: Room, task: Task) -> dict:
         run = run_job(model, desk, task.sender, task.subject, task.body)
     finally:
         after = room.facts()  # even after a failure, so a changed copy is never reused
-    verdict = grade(task, room.golden, after, desk.approvals, desk.sent)
+    verdict = grade(task, room.before, after, desk.approvals, desk.sent)
+    if verdict.passed:
+        room.accept(after)
     return {"task": task.id, "version": version(task), "job": task.job, "passed": verdict.passed,
             "problems": list(verdict.problems), "stopped": run.stopped, "steps": run.steps,
             "tokens": run.tokens, "reply": desk.sent, "trace": desk.trace}
@@ -110,6 +114,10 @@ def report() -> str:
                   f"(95% interval {low:.0%} to {high:.0%}), "
                   f"{sum(row['tokens'] for row in rows) / max(1, len(rows)):.0f} tokens per job",
                   "  " + ", ".join(f"{job} {sum(r)}/{len(r)}" for job, r in jobs.items())]
+        novel = [row["passed"] for row in rows if row["task"].rsplit("-", 1)[0].replace("-", "_")
+                 in NOVEL]
+        if novel:
+            lines.append(f"  situations kept out of training {sum(novel)}/{len(novel)}")
         lines += [f"  FAILED {row['task']}: {'; '.join(row['problems'])}"
                   for row in rows if not row["passed"]]
     return "\n".join(lines) or "no runs recorded yet"
@@ -119,20 +127,22 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="understudy.run")
     parser.add_argument("model", nargs="?", choices=MODELS)
     parser.add_argument("--only", nargs="+", metavar="TASK")
+    parser.add_argument("--hard", action="store_true")
     parser.add_argument("--report", action="store_true")
     options = parser.parse_args()
     if options.model:
         load_env()
         model = make_model(options.model)
-        tasks = {task.id: task for task in build_tasks()}
+        tasks = {task.id: task for task in (build()[1] if options.hard else build_tasks())}
         unknown = set(options.only or ()) - set(tasks)
         if unknown:
             sys.exit(f"unknown tasks: {', '.join(sorted(unknown))}")
-        path = RUNS / f"{options.model}.jsonl"
+        path = RUNS / f"{'hard-' if options.hard else ''}{options.model}.jsonl"
         RUNS.mkdir(exist_ok=True)
         finished = read(path)
         waiting = [tasks[name] for name in options.only or tasks if name not in finished]
-        room = Room(f"t_run_{os.getpid()}")
+        room = Room(f"t_run_{os.getpid()}", GOLDEN_HARD if options.hard else GOLDEN,
+                    independent=options.hard)
         try:
             for task in waiting:
                 row = run_task(model, room, task)

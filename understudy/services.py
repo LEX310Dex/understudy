@@ -30,6 +30,7 @@ ODOO_LOG = RUNTIME / "odoo.log"
 ODOO_PORT = 8069
 ODOO_URL = f"http://127.0.0.1:{ODOO_PORT}"
 GOLDEN = "golden"
+GOLDEN_HARD = "golden_hard"
 
 _NAME = re.compile(r"^[a-z][a-z0-9_]{0,50}$")
 
@@ -207,8 +208,8 @@ def drop(name: str) -> None:
 def clone(name: str, source: str = GOLDEN) -> None:
     """Create `name` as an exact copy of `source`, replacing any previous copy."""
     _check_name(source)
-    if name == GOLDEN:
-        raise ValueError("the golden database must not be overwritten by a clone")
+    if name in (GOLDEN, GOLDEN_HARD):
+        raise ValueError("a golden database must not be overwritten by a clone")
     drop(name)
     _admin_sql(
         _disconnect(source),

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
+from functools import cached_property
 
 TODAY = date(2026, 12, 1)
 RETURN_DAYS = 30
@@ -66,6 +67,27 @@ class Order:
     delivered: date | None = None
     invoice: str | None = None
     billed: dict[str, float] = field(default_factory=dict)  # sku -> wrong unit price
+
+
+@dataclass(frozen=True)
+class World:
+    """Everything Odoo should contain for one fictional company."""
+
+    products: tuple[Product, ...]
+    customers: dict[str, str]  # name -> email
+    orders: tuple[Order, ...]
+
+    @cached_property
+    def product(self) -> dict[str, Product]:
+        return {p.sku: p for p in self.products}
+
+    @cached_property
+    def order(self) -> dict[str, Order]:
+        return {o.ref: o for o in self.orders}
+
+    def free_stock(self, sku: str) -> int:
+        reserved = sum(q for o in self.orders if not o.delivered for s, q in o.lines if s == sku)
+        return self.product[sku].on_hand - reserved
 
 
 PRODUCTS = (
@@ -140,16 +162,8 @@ ORDERS = (
           promised=_d("2026-12-08")),
 )
 
-PRODUCT = {p.sku: p for p in PRODUCTS}
-ORDER = {o.ref: o for o in ORDERS}
-
-
-def reserved(sku: str) -> int:
-    return sum(q for o in ORDERS if not o.delivered for s, q in o.lines if s == sku)
-
-
-def free_stock(sku: str) -> int:
-    return PRODUCT[sku].on_hand - reserved(sku)
+CORE = World(PRODUCTS, CUSTOMERS, ORDERS)
+PRODUCT, ORDER, free_stock = CORE.product, CORE.order, CORE.free_stock
 
 
 def overcharge(ref: str) -> float:

@@ -2,12 +2,14 @@
 
     python -m understudy.seed install   # one time, slow: installs the Odoo modules into `base`
     python -m understudy.seed fill      # fast: clones `base` and adds the company -> `golden`
+    python -m understudy.seed fill-hard # the larger company -> `golden_hard`
 """
 
 from __future__ import annotations
 
 import subprocess
 import sys
+from collections import Counter
 from datetime import date
 
 import psycopg2
@@ -81,78 +83,88 @@ def _setup_company(c: Client) -> None:
     }, context={"no_reset_password": True})
 
 
-def _setup_catalogue(c: Client) -> dict[str, int]:
-    names = sorted({s for p in co.PRODUCTS for s in p.suppliers})
-    suppliers = {n: c.call("res.partner", "create", {
+def _setup_catalogue(c: Client, world: co.World) -> dict[str, int]:
+    names = sorted({s for p in world.products for s in p.suppliers})
+    suppliers = dict(zip(names, c.call("res.partner", "create", [{
         "name": n, "is_company": True, "supplier_rank": 1,
-        "email": f"orders@{n.lower().replace(' ', '')}.example"}) for n in names}
-    warehouse = c.one("stock.warehouse", [], ["lot_stock_id"])
-    location = warehouse["lot_stock_id"][0]
+        "email": f"orders@{n.lower().replace(' ', '')}.example"} for n in names])))
+    location = c.one("stock.warehouse", [], ["lot_stock_id"])["lot_stock_id"][0]
     categories = {flag: c.call("product.category", "create", {"name": name})
                   for flag, name in ((True, "Consumables"), (False, "Equipment"))}
-    products = {}
-    for p in co.PRODUCTS:
-        products[p.sku] = c.call("product.product", "create", {
-            "name": p.name, "default_code": p.sku, "list_price": p.price,
-            "standard_price": p.cost, "type": "consu", "is_storable": True,
-            "categ_id": categories[p.consumable], "taxes_id": [(5,)],
-            "supplier_taxes_id": [(5,)], "invoice_policy": "order", "purchase_method": "purchase",
-            # Odoo picks the first supplier in sequence order, so the preferred one comes first.
-            "seller_ids": [(0, 0, {"partner_id": suppliers[s], "sequence": i + 1, "min_qty": 0,
-                                   "price": p.cost - i}) for i, s in enumerate(p.suppliers)],
-        })
-        c.call("stock.warehouse.orderpoint", "create", {
-            "product_id": products[p.sku], "location_id": location, "trigger": "manual",
-            "product_min_qty": p.minimum, "product_max_qty": p.maximum})
-        shipped = sum(q for o in co.ORDERS if o.delivered for s, q in o.lines if s == p.sku)
-        quant = c.call("stock.quant", "create", {
-            "product_id": products[p.sku], "location_id": location,
-            "inventory_quantity": p.on_hand + shipped}, context={"inventory_mode": True})
-        c.call("stock.quant", "action_apply_inventory", [quant])
+    ids = c.call("product.product", "create", [{
+        "name": p.name, "default_code": p.sku, "list_price": p.price,
+        "standard_price": p.cost, "type": "consu", "is_storable": True,
+        "categ_id": categories[p.consumable], "taxes_id": [(5,)],
+        "supplier_taxes_id": [(5,)], "invoice_policy": "order", "purchase_method": "purchase",
+        # Odoo picks the first supplier in sequence order, so the preferred one comes first.
+        "seller_ids": [(0, 0, {"partner_id": suppliers[s], "sequence": i + 1, "min_qty": 0,
+                               "price": p.cost - i}) for i, s in enumerate(p.suppliers)],
+    } for p in world.products])
+    products = {p.sku: id_ for p, id_ in zip(world.products, ids)}
+    c.call("stock.warehouse.orderpoint", "create", [{
+        "product_id": products[p.sku], "location_id": location, "trigger": "manual",
+        "product_min_qty": p.minimum, "product_max_qty": p.maximum} for p in world.products])
+    shipped = Counter()
+    for order in world.orders:
+        if order.delivered:
+            shipped.update(dict(order.lines))
+    quants = c.call("stock.quant", "create", [{
+        "product_id": products[p.sku], "location_id": location,
+        "inventory_quantity": p.on_hand + shipped[p.sku]} for p in world.products],
+        context={"inventory_mode": True})
+    c.call("stock.quant", "action_apply_inventory", quants)
     return products
 
 
-def _create_order(c: Client, order: co.Order, partner: int, products: dict[str, int]) -> int:
-    order_id = c.call("sale.order", "create", {
-        "name": order.ref, "partner_id": partner,
+def _create_orders(c: Client, orders: list[co.Order], world: co.World, partners: dict[str, int],
+                   products: dict[str, int]) -> None:
+    ids = c.call("sale.order", "create", [{
+        "name": o.ref, "partner_id": partners[o.customer],
+        # Must be known before confirming: Odoo copies it to the delivery as a deadline, and later
+        # quantity changes only merge into a delivery with the same deadline.
+        "commitment_date": _noon(o.promised) if o.promised else False,
         "order_line": [(0, 0, {"product_id": products[s], "product_uom_qty": q,
-                               "price_unit": co.PRODUCT[s].price}) for s, q in order.lines]})
-    c.call("sale.order", "action_confirm", [order_id])
-    if order.promised:
-        c.call("sale.order", "write", [order_id], {"commitment_date": _noon(order.promised)})
-    return order_id
+                               "price_unit": world.product[s].price}) for s, q in o.lines],
+    } for o in orders])
+    c.call("sale.order", "action_confirm", ids)
+    shipped = [id_ for o, id_ in zip(orders, ids) if o.delivered]
+    if shipped:
+        _deliver(c, shipped)
+        _invoice(c, [o for o in orders if o.delivered], shipped, products)
 
 
-def _deliver(c: Client, order_id: int) -> None:
-    picking = c.one("stock.picking", [["sale_id", "=", order_id]], ["id", "move_ids", "state"])
-    if picking["state"] != "assigned":
-        c.call("stock.picking", "action_assign", [picking["id"]])
-    c.call("stock.move", "write", picking["move_ids"], {"picked": True})
-    c.call("stock.picking", "button_validate", [picking["id"]])
+def _deliver(c: Client, order_ids: list[int]) -> None:
+    pickings = c.search_read("stock.picking", [["sale_id", "in", order_ids]], ["move_ids"])
+    ids = [p["id"] for p in pickings]
+    c.call("stock.picking", "action_assign", ids)
+    c.call("stock.move", "write", [m for p in pickings for m in p["move_ids"]], {"picked": True})
+    c.call("stock.picking", "button_validate", ids)
 
 
-def _invoice(c: Client, order: co.Order, order_id: int, products: dict[str, int]) -> None:
-    context = {"active_model": "sale.order", "active_ids": [order_id], "active_id": order_id}
+def _invoice(c: Client, orders: list[co.Order], order_ids: list[int],
+             products: dict[str, int]) -> None:
+    context = {"active_model": "sale.order", "active_ids": order_ids, "active_id": order_ids[0]}
     wizard = c.call("sale.advance.payment.inv", "create",
-                    {"advance_payment_method": "delivered"}, context=context)
+                    {"advance_payment_method": "delivered", "consolidated_billing": False},
+                    context=context)
     c.call("sale.advance.payment.inv", "create_invoices", [wizard], context=context)
-    invoice = c.one("sale.order", [["id", "=", order_id]], ["invoice_ids"])["invoice_ids"][0]
-    sku_of = {v: k for k, v in products.items()}
-    for line in c.search_read("account.move.line", [["move_id", "=", invoice],
-                                                    ["display_type", "=", "product"]],
-                              ["product_id"]):
-        sku = sku_of[line["product_id"][0]]
-        if sku in order.billed:
-            c.call("account.move.line", "write", [line["id"]], {"price_unit": order.billed[sku]})
-    c.call("account.move", "write", [invoice],
-           {"invoice_date": order.delivered.isoformat(), "name": order.invoice})
-    c.call("account.move", "action_post", [invoice])
+    invoice_of = {r["id"]: r["invoice_ids"] for r in c.search_read(
+        "sale.order", [["id", "in", order_ids]], ["invoice_ids"])}
+    for order, order_id in zip(orders, order_ids):
+        [invoice] = invoice_of[order_id]
+        for sku, price in order.billed.items():
+            line = c.one("account.move.line", [["move_id", "=", invoice],
+                                               ["product_id", "=", products[sku]]], ["id"])
+            c.call("account.move.line", "write", [line["id"]], {"price_unit": price})
+        c.call("account.move", "write", [invoice],
+               {"invoice_date": order.delivered.isoformat(), "name": order.invoice})
+    c.call("account.move", "action_post", [i for ids in invoice_of.values() for i in ids])
 
 
-def _backdate(database: str) -> None:
-    """Odoo stamps confirmations and deliveries with the real clock; use the company calendar."""
+def _backdate(database: str, world: co.World) -> None:
+    """Odoo stamps everything with the real clock; use the company calendar instead."""
     statements = []
-    for o in co.ORDERS:
+    for o in world.orders:
         statements.append(("UPDATE sale_order SET date_order=%s WHERE name=%s",
                            (_noon(o.ordered), o.ref)))
         if o.delivered:
@@ -166,50 +178,58 @@ def _backdate(database: str) -> None:
     _sql(database, statements)
 
 
-def check(c: Client) -> None:
+def check(c: Client, world: co.World) -> None:
     """Fail loudly if Odoo's state does not match the company definition."""
-    for p in co.PRODUCTS:
-        row = c.one("product.product", [["default_code", "=", p.sku]],
-                    ["qty_available", "free_qty"])
-        expected = (p.on_hand, co.free_stock(p.sku))
-        if (row["qty_available"], row["free_qty"]) != expected:
-            raise AssertionError(f"{p.sku}: expected on hand/free {expected}, got {row}")
-    for o in co.ORDERS:
-        row = c.one("sale.order", [["name", "=", o.ref]], ["state", "delivery_status",
-                                                           "invoice_ids"])
+    stock = {r["default_code"]: (r["qty_available"], r["free_qty"]) for r in c.search_read(
+        "product.product", [["default_code", "!=", False]],
+        ["default_code", "qty_available", "free_qty"])}
+    for p in world.products:
+        expected = (p.on_hand, world.free_stock(p.sku))
+        if stock[p.sku] != expected:
+            raise AssertionError(f"{p.sku}: expected on hand/free {expected}, got {stock[p.sku]}")
+    rows = {r["name"]: r for r in c.search_read("sale.order", [], ["name", "state",
+                                                                  "delivery_status"])}
+    invoices = {r["name"]: (r["state"], r["amount_total"], r["invoice_origin"])
+                for r in c.search_read("account.move", [["move_type", "=", "out_invoice"]],
+                                       ["name", "state", "amount_total", "invoice_origin"])}
+    for o in world.orders:
+        row = rows[o.ref]
         if row["state"] != "sale" or (row["delivery_status"] == "full") != bool(o.delivered):
             raise AssertionError(f"{o.ref}: unexpected state {row}")
         if o.invoice:
-            billed = sum(q * o.billed.get(s, co.PRODUCT[s].price) for s, q in o.lines)
-            invoice = c.one("account.move", [["name", "=", o.invoice]], ["state", "amount_total"])
-            if not invoice or (invoice["state"], invoice["amount_total"]) != ("posted", billed):
-                raise AssertionError(f"{o.ref}: expected invoice of {billed}, got {invoice}")
+            billed = sum(q * o.billed.get(s, world.product[s].price) for s, q in o.lines)
+            if invoices.get(o.invoice) != ("posted", billed, o.ref):
+                raise AssertionError(f"{o.ref}: expected invoice of {billed}, "
+                                     f"got {invoices.get(o.invoice)}")
 
 
-def fill() -> None:
+def fill(world: co.World = co.CORE, name: str = services.GOLDEN) -> None:
     services.start()
     services.clone(BUILD, BASE)
     c = Client(BUILD)
     _setup_company(c)
-    products = _setup_catalogue(c)
-    partners = {n: c.call("res.partner", "create",
-                          {"name": n, "email": e, "is_company": True, "customer_rank": 1})
-                for n, e in co.CUSTOMERS.items()}
-    for order in co.ORDERS:
-        order_id = _create_order(c, order, partners[order.customer], products)
-        if order.delivered:
-            _deliver(c, order_id)
-        if order.invoice:
-            _invoice(c, order, order_id, products)
-    _backdate(BUILD)
-    check(c)
-    services.drop(services.GOLDEN)
+    products = _setup_catalogue(c, world)
+    partners = dict(zip(world.customers, c.call("res.partner", "create", [
+        {"name": n, "email": e, "is_company": True, "customer_rank": 1}
+        for n, e in world.customers.items()])))
+    for start in range(0, len(world.orders), 20):
+        _create_orders(c, list(world.orders[start:start + 20]), world, partners, products)
+        print(f"  {min(start + 20, len(world.orders))}/{len(world.orders)} orders", flush=True)
+    _backdate(BUILD, world)
+    check(c, world)
+    services.drop(name)
     services._admin_sql(services._disconnect(BUILD),
-                        services.sql.SQL("ALTER DATABASE golden_build RENAME TO golden"))
+                        services.sql.SQL("ALTER DATABASE {} RENAME TO {}").format(
+                            services.sql.Identifier(BUILD), services.sql.Identifier(name)))
+
+
+def fill_hard() -> None:
+    from .hard import build  # generated on demand
+    fill(build()[0], services.GOLDEN_HARD)
 
 
 if __name__ == "__main__":
-    steps = {"install": install, "fill": fill}
+    steps = {"install": install, "fill": fill, "fill-hard": fill_hard}
     if len(sys.argv) != 2 or sys.argv[1] not in steps:
         sys.exit(__doc__)
     steps[sys.argv[1]]()
