@@ -110,6 +110,11 @@ def interval(passed: int, total: int) -> tuple[float, float]:
     return max(0.0, middle - spread), min(1.0, middle + spread)
 
 
+def only_mislabelled(row: dict) -> bool:
+    """The work and the message were right, and only the outcome label was wrong."""
+    return not row["passed"] and all(p.startswith("outcome was") for p in row["problems"])
+
+
 def report() -> str:
     lines = []
     for path in sorted(RUNS.glob("*.jsonl")):
@@ -123,6 +128,9 @@ def report() -> str:
                   f"(95% interval {low:.0%} to {high:.0%}), "
                   f"{sum(row['tokens'] for row in rows) / max(1, len(rows)):.0f} tokens per job",
                   "  " + ", ".join(f"{job} {sum(r)}/{len(r)}" for job, r in jobs.items())]
+        labels = sum(map(only_mislabelled, rows))
+        if labels:
+            lines.append(f"  {passed + labels}/{len(rows)} if a wrong outcome label is forgiven")
         novel = [row["passed"] for row in rows if row["task"].rsplit("-", 1)[0].replace("-", "_")
                  in NOVEL]
         if novel:

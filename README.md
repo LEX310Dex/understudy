@@ -10,7 +10,7 @@ this project's training.
 | Job set | Best complete or longest run | Details |
 |---|---|---|
 | First 20 jobs | Gemini Flash-Lite, 17/20 | `docs/baseline-first-20-jobs.txt` |
-| 160 harder jobs | Gemini Flash-Lite, 60/85 so far | `docs/baseline-hard-jobs.txt` |
+| 160 harder jobs | Qwen3.5-4B untrained: 111/160 answering directly, 114/160 thinking first | `docs/baseline-hard-jobs.txt` |
 
 Job sets are corrected when a review finds an unfair job, and results from older versions are dropped.
 
