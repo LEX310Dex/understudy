@@ -11,9 +11,9 @@ import os
 import pytest
 
 from understudy import company as co
-from understudy import services
 from understudy.client import Client
 from understudy.judge import grade, snapshot
+from understudy.room import Room
 from understudy.tasks import Task, build_tasks
 from understudy.tools import Desk
 
@@ -23,33 +23,11 @@ QUIET = [t for t in TASKS.values() if not t.adds and not t.approvals]
 ACTIVE = [t for t in TASKS.values() if t.adds or t.approvals]
 
 
-class Room:
-    """Hands out databases identical to the golden one, copying only when the last is dirty."""
-
-    def __init__(self) -> None:
-        self.name = f"t_{os.getpid()}"
-        self._clean = False
-        self.golden = None
-
-    def fresh(self) -> Desk:
-        if not self._clean:
-            services.clone(self.name)
-            facts = snapshot(Client(self.name))
-            assert self.golden in (None, facts), "a fresh copy differs from the golden company"
-            self.golden, self._clean = facts, True
-        return Desk(self.name)
-
-    def facts(self):
-        facts = snapshot(Client(self.name))
-        self._clean = facts == self.golden
-        return facts
-
-
 @pytest.fixture(scope="session")
 def room():
-    room = Room()
+    room = Room(f"t_{os.getpid()}")
     yield room
-    services.drop(room.name)
+    room.close()
 
 
 @pytest.fixture
