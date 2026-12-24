@@ -73,7 +73,10 @@ def find_input(name: str) -> Path:
 # conservative learning rate, and the loss only on what the model writes (reasoning and tool
 # calls), never on tool results.
 #   python tune.py train SETTINGS.json   fine-tune, save the adapter and a merged model
+#   python tune.py dpo SETTINGS.json     preference-tune on pairs (DPO with an RPO likelihood term)
 #   python tune.py merge SETTINGS.json   merge an existing adapter into the base model
+# For dpo, "base" is the merged previous model: the fresh adapter learns on top of it, and the
+# same model with the adapter switched off is the frozen reference DPO compares against.
 TUNE = r'''
 import json, sys, time
 from pathlib import Path
@@ -100,10 +103,18 @@ if settings.get("start_from"):
     print(f"loaded {len(weights)} adapter tensors, {len(unexpected)} unexpected", flush=True)
     assert not unexpected, unexpected[:5]
 
+from transformers import TrainerCallback
+
+class Budget(TrainerCallback):
+    def __init__(self): self.start = time.time()
+    def on_step_end(self, args, state, control, **kwargs):
+        if time.time() - self.start > settings["hours"] * 3600:
+            print("time budget reached; stopping", flush=True)
+            control.should_training_stop = True
+
 if mode == "train":
     from unsloth.chat_templates import train_on_responses_only
     from datasets import Dataset
-    from transformers import TrainerCallback
     from trl import SFTTrainer, SFTConfig
 
     data, tools = json.load(open(settings["data"])), json.load(open(settings["tools"]))
@@ -113,13 +124,6 @@ if mode == "train":
     keep = [t for t, n in zip(texts, lengths) if n <= MAX]
     print(f"examples {len(keep)}/{len(texts)} fit; tokens median "
           f"{sorted(lengths)[len(lengths)//2]}, max {max(lengths)}", flush=True)
-
-    class Budget(TrainerCallback):
-        def __init__(self): self.start = time.time()
-        def on_step_end(self, args, state, control, **kwargs):
-            if time.time() - self.start > settings["hours"] * 3600:
-                print("time budget reached; stopping", flush=True)
-                control.should_training_stop = True
 
     trainer = SFTTrainer(
         model=model, tokenizer=text_tokenizer,
@@ -143,6 +147,63 @@ if mode == "train":
 
     stats = trainer.train()
     print("training:", stats.metrics, flush=True)
+    json.dump(trainer.state.log_history, open("/kaggle/working/training-log.json", "w"))
+    model.save_pretrained("/kaggle/working/adapter")
+    text_tokenizer.save_pretrained("/kaggle/working/adapter")
+
+if mode == "dpo":
+    from unsloth import PatchDPOTrainer
+    PatchDPOTrainer()
+    from datasets import Dataset
+    from trl import DPOConfig, DPOTrainer
+
+    pairs, tools = json.load(open(settings["data"])), json.load(open(settings["tools"]))
+    rows, longest = [], 0
+    for p in pairs:
+        # Render with the chat template ourselves, so the prompt is exactly what the model sees
+        # and each side is only the one assistant turn that differs.
+        prompt = text_tokenizer.apply_chat_template(p["prompt"], tools=tools, tokenize=False,
+                                                    add_generation_prompt=True)
+        row = {"prompt": prompt}
+        for side in ("chosen", "rejected"):
+            full = text_tokenizer.apply_chat_template(p["prompt"] + [p[side]], tools=tools,
+                                                      tokenize=False)
+            if not full.startswith(prompt):
+                row = None
+                break
+            row[side] = full[len(prompt):]
+        if row is None:
+            continue
+        n = len(text_tokenizer(prompt).input_ids) + max(
+            len(text_tokenizer(row[s]).input_ids) for s in ("chosen", "rejected"))
+        if n <= MAX:
+            rows.append(row)
+            longest = max(longest, n)
+    print(f"pairs {len(rows)}/{len(pairs)} usable, longest {longest} tokens; first chosen "
+          f"{rows[0]['chosen'][:300]!r}", flush=True)
+    assert rows and all("<tool_response>" not in r["chosen"] + r["rejected"] for r in rows)
+
+    config = DPOConfig(
+        beta=settings["beta"], rpo_alpha=settings["rpo_alpha"],
+        max_length=MAX, max_prompt_length=MAX - 1024,
+        per_device_train_batch_size=1, gradient_accumulation_steps=8,
+        num_train_epochs=settings["epochs"], learning_rate=settings["lr"],
+        lr_scheduler_type="cosine", warmup_ratio=0.1, weight_decay=0.0, logging_steps=5,
+        optim="adamw_8bit", seed=3407, output_dir="/tmp/dpo", save_strategy="no",
+        report_to="none", dataset_num_proc=1)
+    data = Dataset.from_list(rows).shuffle(seed=3407)
+    try:
+        trainer = DPOTrainer(model=model, ref_model=None, args=config, train_dataset=data,
+                             processing_class=text_tokenizer, callbacks=[Budget()])
+    except TypeError:  # older TRL
+        trainer = DPOTrainer(model=model, ref_model=None, args=config, train_dataset=data,
+                             tokenizer=text_tokenizer, callbacks=[Budget()])
+    stats = trainer.train()
+    print("training:", stats.metrics, flush=True)
+    logs = [l for l in trainer.state.log_history if "rewards/accuracies" in l]
+    for l in logs[:1] + logs[-1:]:
+        print("dpo:", {k: round(v, 4) for k, v in l.items()
+                       if k.startswith(("rewards/", "logps/", "loss", "epoch"))}, flush=True)
     json.dump(trainer.state.log_history, open("/kaggle/working/training-log.json", "w"))
     model.save_pretrained("/kaggle/working/adapter")
     text_tokenizer.save_pretrained("/kaggle/working/adapter")

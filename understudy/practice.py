@@ -26,6 +26,13 @@ PRACTICE_SEEDS = tuple(range(101, 106))
 ROUND2_SEEDS = tuple(range(106, 110))
 PRIVACY_SEEDS = tuple(range(110, 130))
 PRIVACY = frozenset({"stranger"})
+# Round 3 (preference pairs): fresh companies for every practised situation, and fresh
+# stranger-only companies, since privacy is what DPO must fix.
+ROUND3_SEEDS = tuple(range(130, 133))
+PRIVACY3_SEEDS = tuple(range(133, 149))
+# A second test set with the test name pool and new companies, customers and numbers (the email
+# templates are shared). Used once, for the final claim, and never for any decision before it.
+CONFIRM_SEED = 20270115
 
 
 def practice_sets(seeds=PRACTICE_SEEDS, per_situation: int = 5,

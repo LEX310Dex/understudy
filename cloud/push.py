@@ -30,16 +30,18 @@ WORK = ROOT / "runtime" / "kaggle"
 KAGGLE = Path(sys.executable).with_name("kaggle.exe" if os.name == "nt" else "kaggle")
 
 # Only what a job without Odoo needs.
-MODULES = ("__init__", "agent", "company", "gpu", "hard", "judge", "practice", "run", "sim",
-           "tasks", "tools")
+MODULES = ("__init__", "agent", "company", "gpu", "hard", "judge", "practice", "prefs", "run",
+           "sim", "tasks", "tools")
 MODELS = ROOT / "models"
 
 # Later rounds reuse a job's script with ROUND set: name -> (script, round).
-ROUNDS = {"practice2": ("practice", 2), "train2": ("train", 2)}
+ROUNDS = {"practice2": ("practice", 2), "train2": ("train", 2), "prefs3": ("prefs", 3),
+          "train3": ("train", 3)}
 
 # Jobs that read the output of an earlier job, and private datasets they read.
-INPUTS = {"train": ["practice"], "train2": ["practice2"]}
-DATASETS = {"practice2": ["adapter-round1"], "train2": ["adapter-round1"]}
+INPUTS = {"train": ["practice"], "train2": ["practice2"], "train3": ["prefs3"]}
+DATASETS = {"practice2": ["adapter-round1"], "train2": ["adapter-round1"],
+            "prefs3": ["adapter-round2"], "train3": ["adapter-round2"]}
 
 UNPACK = '''import base64, io, sys, zipfile
 zipfile.ZipFile(io.BytesIO(base64.b64decode("""{payload}"""))).extractall("/kaggle/working/src")
