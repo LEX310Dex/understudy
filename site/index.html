@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Understudy</title>
+<meta name="description" content="An AI clerk for real office work in Odoo, judged by the database rather than by its own account, and a 4B open model trained to do the job.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:ital,wght@0,300..800;1,300..600&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add("js")</script>
+</head>
+<body id="top">
+<a class="skip" href="#replays">Skip to replays</a>
+
+<header class="masthead">
+  <div class="wrap mh">
+    <a class="name" href="#">Understudy</a>
+    <span class="mh-meta">Walid Slimani, ELTE Budapest</span>
+    <nav aria-label="Sections">
+      <a href="#results">Results</a>
+      <a href="#replays">Replays</a>
+      <a href="#method">Method</a>
+      <a href="#limits">Limitations</a>
+      <a href="https://github.com/LEX310Dex" rel="noopener">Code</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="wrap intro" aria-labelledby="title">
+    <h1 id="title">An AI clerk for real office work, judged by the database rather than by its own account.</h1>
+    <div class="row">
+      <h2 class="label">Abstract</h2>
+      <div class="body abstract">
+        <p>Understudy places a language-model agent inside a live Odoo 19 company, where it handles customer
+          email: order enquiries, invoice disputes, returns, order changes and stock. Each job is scored by
+          comparing business records before and after the run, so a confident reply that leaves the books wrong
+          counts as a failure. Using that judge as the only source of supervision, a 4-billion-parameter open
+          model (Qwen3.5-4B) is fine-tuned on its own verified attempts. Over two rounds it improves from
+          <span data-k="base"></span> to <span data-k="round2"></span> of 160 held-out test jobs, including
+          situations it never practised.</p>
+      </div>
+    </div>
+
+    <dl class="figures" aria-label="Key figures">
+      <div><dt>Hard test jobs correct</dt><dd><span data-k="round2"></span><small>/160</small></dd><p>after two rounds, thinking first</p></div>
+      <div><dt>Change from untrained</dt><dd data-k="delta"></dd><p data-k="mcnemar"></p></div>
+      <div><dt>Never-practised situations</dt><dd data-k="heldout"></dd><p data-k="heldout-from"></p></div>
+      <div><dt>Model size</dt><dd>4B</dd><p>Qwen3.5-4B, open weights, LoRA fine-tune</p></div>
+    </dl>
+  </section>
+
+  <section id="results" class="wrap section" aria-labelledby="results-title">
+    <div class="row">
+      <h2 class="label" id="results-title"><span>1</span>Results</h2>
+      <div class="body">
+        <figure class="fig">
+          <div class="chart" data-chart role="img" aria-label="Jobs correct out of 160 for the untrained model, after round 1 and after round 2, in both reasoning modes"></div>
+          <figcaption><b>Figure 1.</b> Jobs correct out of 160 on the hard test set, with Wilson 95% intervals.
+            Both reasoning modes improve. The round-2 gain is concentrated in the mode that answers without
+            thinking first (120 → 131, McNemar p = 0.013); the thinking mode is unchanged within noise.</figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <div class="row">
+      <h3 class="label sub"><span>1.1</span>By situation</h3>
+      <div class="body">
+        <div class="table-head">
+          <p class="note">Five test jobs per situation. Filled cells passed. <span class="dagger">†</span> Never practised during training.</p>
+          <div class="tabs" role="radiogroup" aria-label="Reasoning mode">
+            <button type="button" role="radio" aria-checked="true" data-mode="">Thinking first</button>
+            <button type="button" role="radio" aria-checked="false" data-mode="_direct">Answering directly</button>
+          </div>
+        </div>
+        <table class="sit">
+          <thead><tr><th scope="col">Situation</th><th scope="col">Untrained</th><th scope="col">Round 1</th><th scope="col">Round 2</th></tr></thead>
+          <tbody data-table></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="replays" class="wrap section" aria-labelledby="replays-title">
+    <div class="row">
+      <h2 class="label" id="replays-title"><span>2</span>Replays</h2>
+      <div class="body">
+        <p class="lead">Six test jobs, reproduced from the recorded runs: the incoming email, every action the
+          agent took against Odoo, and the judge's findings.</p>
+
+        <div class="viewer">
+          <div class="viewer-top">
+            <div class="jobtabs" role="tablist" aria-label="Test jobs" data-jobs></div>
+            <div class="tabs" role="radiogroup" aria-label="Model">
+              <button type="button" role="radio" aria-checked="false" data-model="base">Untrained</button>
+              <button type="button" role="radio" aria-checked="false" data-model="trained">Round 1</button>
+              <button type="button" role="radio" aria-checked="true" data-model="round2">Round 2</button>
+            </div>
+          </div>
+
+          <div class="case" role="tabpanel" data-case>
+            <div class="mail">
+              <p class="kv"><span>From</span><span data-f="from"></span></p>
+              <p class="kv"><span>Subject</span><span data-f="subject"></span></p>
+              <p class="kv"><span>Situation</span><span data-f="situation"></span></p>
+              <blockquote data-f="body"></blockquote>
+            </div>
+
+            <div class="trace-wrap">
+              <table class="trace">
+                <thead><tr><th scope="col">#</th><th scope="col">Action</th><th scope="col">Arguments</th><th scope="col">Returned</th></tr></thead>
+                <tbody data-trace></tbody>
+              </table>
+            </div>
+
+            <div class="judgement" aria-live="polite">
+              <p class="verdict" data-verdict></p>
+              <ul class="findings" data-findings></ul>
+              <details class="reply"><summary>Reply sent to the customer</summary><p data-reply></p></details>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="method" class="wrap section" aria-labelledby="method-title">
+    <div class="row">
+      <h2 class="label" id="method-title"><span>3</span>Method</h2>
+      <div class="body cols">
+        <div>
+          <h3><span>3.1</span>Environment</h3>
+          <p>A real Odoo 19 Community instance on PostgreSQL, seeded with customers, products, orders and
+            invoices. The agent acts only through tools: reading orders, invoices, stock and policies;
+            posting credits; booking returns; changing or cancelling orders; purchasing; and requesting a
+            manager's approval. Monetary limits are enforced inside the tools, not stated in the prompt.</p>
+        </div>
+        <div>
+          <h3><span>3.2</span>Judge</h3>
+          <p>Business facts are snapshotted before and after every run. A job passes only if every expected
+            record appears, nothing else changes, the reply is filed under the correct outcome, it contains the
+            facts the customer needs, and it discloses nothing it should not.</p>
+        </div>
+        <div>
+          <h3><span>3.3</span>Training</h3>
+          <p>Rejection sampling with rationalisation. The model attempts practice jobs at companies disjoint from
+            the test set; attempts the judge passes become training data. Unsolved jobs are retried with a
+            private hint, and any example that refers to the hint is discarded. Loss is applied to the model's
+            own turns only. LoRA, rank 16.</p>
+        </div>
+        <div>
+          <h3><span>3.4</span>Evaluation</h3>
+          <p>160 hard test jobs across 32 situations, 11 of which are never practised. Results are reported with
+            Wilson intervals and paired McNemar tests on the same jobs, in two reasoning modes. Round 2 continues
+            from the round-1 adapter with fresh practice data and a lower learning rate.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="limits" class="wrap section" aria-labelledby="limits-title">
+    <div class="row">
+      <h2 class="label" id="limits-title"><span>4</span>Limitations</h2>
+      <div class="body">
+        <p class="lead">Requests from outside the company remain the weakest area. When a stranger asks about
+          an order, the correct action is to decline. The untrained model declined none of 15 such jobs; after
+          round 2 it declines 5, three of them in situations it never practised. This is improvement, not a
+          solution.</p>
+        <p class="lead muted">The test set is synthetic and generated from the same templates as practice, with
+          disjoint companies, names and wording. Results on real customer email may differ.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap colophon">
+  <div class="row">
+    <p class="label">Understudy</p>
+    <div class="body">
+      <p class="cite">Built by Walid Slimani, AI/ML researcher at ELTE, Budapest. December 2026.</p>
+      <p class="links"><a href="https://github.com/LEX310Dex" rel="noopener">Code</a><a href="#">Training notes</a><a href="#top">Back to top</a></p>
+    </div>
+  </div>
+</footer>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
