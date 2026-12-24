@@ -1,0 +1,110 @@
+"""The local API n8n calls: jobs, consistency checks, approvals and the HTTP layer."""
+
+import json
+import threading
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+from understudy import company as co
+from understudy.agent import ModelUnavailable
+from understudy.api import Service, _address, handler
+from understudy.sim import SimOffice
+from understudy.tasks import build_tasks
+
+
+class Script:
+    """A model that performs fixed steps, one tool call per turn."""
+
+    def __init__(self, steps, name="script"):
+        self.steps, self.name = list(steps), name
+
+    def complete(self, messages, tools):
+        done = sum(m["role"] == "assistant" for m in messages)
+        name, args = self.steps[done]
+        return {"role": "assistant", "content": "", "tool_calls": [{
+            "id": str(done), "type": "function",
+            "function": {"name": name, "arguments": json.dumps(args)}}]}, 0
+
+
+class Down:
+    name = "down"
+
+    def complete(self, messages, tools):
+        raise ModelUnavailable("down: quota")
+
+
+def service(*models, allow=("ann@example.com",)):
+    office = SimOffice(co.CORE)
+    return Service(lambda: office, office.facts, list(models), set(allow)), office
+
+
+def solution(predicate):
+    task = next(t for t in build_tasks() if predicate(t))
+    return task, list(task.solution)
+
+
+def test_an_approval_is_held_until_a_person_approves_it():
+    task, steps = solution(lambda t: any(s[0] == "request_approval" and s[1]["action"] == "credit"
+                                         for s in t.solution))
+    api, office = service(Script(steps))
+    result = api.job(task.sender, task.subject, task.body)
+    assert result["verified"] and result["outcome"] == "escalated" and not result["added"]
+    (request,) = result["approvals"]
+    before = office.facts()
+    assert api.decide(request["id"], "approve")["status"] == "approved"
+    assert office.facts() != before  # the credit is now in the books
+    assert "error" in api.decide(request["id"], "approve")  # only once
+
+
+def test_a_declined_approval_changes_nothing():
+    task, steps = solution(lambda t: any(s[0] == "request_approval" for s in t.solution))
+    api, office = service(Script(steps))
+    request = api.job(task.sender, task.subject, task.body)["approvals"][0]
+    before = office.facts()
+    assert api.decide(request["id"], "decline")["status"] == "declined"
+    assert office.facts() == before
+
+
+def test_a_reply_that_claims_work_nobody_did_is_flagged():
+    task = build_tasks()[0]
+    api, _ = service(Script([("reply", {"outcome": "resolved", "message": "All done!"})]))
+    result = api.job(task.sender, task.subject, task.body)
+    assert not result["verified"]
+    assert "nothing changed" in result["problems"][0]
+
+
+def test_a_correct_job_passes_the_check_and_only_allowed_senders_get_replies():
+    task, steps = solution(lambda t: any(s[0] in ("cancel_order", "create_credit")
+                                         for s in t.solution) and not t.approvals)
+    api, _ = service(Script(steps), allow=("someone@else.example",))
+    result = api.job(f"Customer <{task.sender}>", task.subject, task.body)
+    assert result["verified"] and result["added"], result["problems"]
+    assert result["sender"] == task.sender and result["send_ok"] is False
+
+
+def test_the_fallback_model_takes_over_when_the_first_is_unreachable():
+    task, steps = solution(lambda t: t.solution[-1][0] == "reply")
+    api, _ = service(Down(), Script(steps, name="backup"))
+    assert api.job(task.sender, task.subject, task.body)["model"] == "backup"
+    assert "error" in service(Down())[0].job(task.sender, task.subject, task.body)
+
+
+def test_addresses_are_read_from_display_names():
+    assert _address("Ann Lee <Ann.Lee+x@Mail.example.com>") == "ann.lee+x@mail.example.com"
+
+
+def test_the_http_layer():
+    task, steps = solution(lambda t: t.solution[-1][0] == "reply")
+    api, _ = service(Script(steps))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler(api, None, {"models": ["script"]}))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        assert json.loads(urllib.request.urlopen(f"{url}/health").read())["ok"]
+        request = urllib.request.Request(f"{url}/jobs", json.dumps(
+            {"sender": task.sender, "subject": task.subject, "body": task.body}).encode(),
+            {"Content-Type": "application/json"})
+        result = json.loads(urllib.request.urlopen(request).read())
+        assert result["outcome"] == task.solution[-1][1]["outcome"]
+    finally:
+        server.shutdown()
