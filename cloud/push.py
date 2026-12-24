@@ -3,6 +3,8 @@
     python cloud/push.py baseline          # upload and start (private notebook)
     python cloud/push.py baseline status
     python cloud/push.py baseline fetch    # download results into runs/
+    python cloud/push.py train save round1 # keep the trained adapter: models/round1 on this
+                                           # computer and a private Kaggle dataset
 
 Needs KAGGLE_API_TOKEN in .env. The job file is sent with the `understudy` package packed inside,
 and nothing else: no keys, no .env, no local data.
@@ -28,11 +30,16 @@ WORK = ROOT / "runtime" / "kaggle"
 KAGGLE = Path(sys.executable).with_name("kaggle.exe" if os.name == "nt" else "kaggle")
 
 # Only what a job without Odoo needs.
-MODULES = ("__init__", "agent", "company", "hard", "judge", "practice", "run", "sim", "tasks",
-           "tools")
+MODULES = ("__init__", "agent", "company", "gpu", "hard", "judge", "practice", "run", "sim",
+           "tasks", "tools")
+MODELS = ROOT / "models"
 
-# Jobs that read the output of an earlier job.
-INPUTS = {"train": ["practice"]}
+# Later rounds reuse a job's script with ROUND set: name -> (script, round).
+ROUNDS = {"practice2": ("practice", 2), "train2": ("train", 2)}
+
+# Jobs that read the output of an earlier job, and private datasets they read.
+INPUTS = {"train": ["practice"], "train2": ["practice2"]}
+DATASETS = {"practice2": ["adapter-round1"], "train2": ["adapter-round1"]}
 
 UNPACK = '''import base64, io, sys, zipfile
 zipfile.ZipFile(io.BytesIO(base64.b64decode("""{payload}"""))).extractall("/kaggle/working/src")
@@ -83,21 +90,45 @@ def main() -> None:
         for path in target.glob("*.jsonl"):
             (RUNS / path.name).write_bytes(path.read_bytes())
             print("saved", RUNS / path.name)
+    elif action == "save":
+        save(job, sys.argv[3], name.split("/")[0])
     elif action == "start":
         folder = WORK / job
         folder.mkdir(exist_ok=True)
-        source = (ROOT / "cloud" / f"{job}.py").read_text(encoding="utf-8")
-        (folder / "job.py").write_text(UNPACK.format(payload=package()) + source, encoding="utf-8")
+        script, round_ = ROUNDS.get(job, (job, 1))
+        source = (ROOT / "cloud" / f"{script}.py").read_text(encoding="utf-8")
+        (folder / "job.py").write_text(UNPACK.format(payload=package()) + f"ROUND = {round_}\n\n"
+                                       + source, encoding="utf-8")
         (folder / "kernel-metadata.json").write_text(json.dumps({
             "id": name, "title": f"understudy-{job}", "code_file": "job.py", "language": "python",
             "kernel_type": "script", "is_private": "true", "enable_gpu": "true",
             "enable_internet": "true", "machine_shape": "NvidiaTeslaT4",
-            "dataset_sources": [], "competition_sources": [],
+            "dataset_sources": [f"{name.split('/')[0]}/understudy-{d}"
+                                for d in DATASETS.get(job, [])],
+            "competition_sources": [],
             "kernel_sources": [f"{name.split('/')[0]}/understudy-{j}" for j in INPUTS.get(job, [])],
             "model_sources": []}), encoding="utf-8")
         print(kaggle("kernels", "push", "-p", str(folder), "--accelerator", "NvidiaTeslaT4"))
     else:
         sys.exit(__doc__)
+
+
+def save(job: str, tag: str, user: str) -> None:
+    """Copy a job's adapter to models/<tag> and upload it as a private Kaggle dataset."""
+    source = WORK / f"{job}-output" / "adapter"
+    if not (source / "adapter_model.safetensors").exists():
+        sys.exit(f"no adapter in {source}; run fetch first")
+    target = MODELS / tag
+    target.mkdir(parents=True, exist_ok=True)
+    for path in source.iterdir():
+        (target / path.name).write_bytes(path.read_bytes())
+    slug = f"understudy-adapter-{tag}"
+    (target / "dataset-metadata.json").write_text(json.dumps({
+        "title": slug, "id": f"{user}/{slug}", "licenses": [{"name": "other"}]}), encoding="utf-8")
+    print("saved", target)
+    exists = slug in kaggle("datasets", "list", "--mine", "-s", slug, "--csv")
+    print(kaggle("datasets", "version", "-p", str(target), "-m", "update") if exists
+          else kaggle("datasets", "create", "-p", str(target)))
 
 
 if __name__ == "__main__":

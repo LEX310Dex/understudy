@@ -8,11 +8,13 @@ from understudy.agent import SYSTEM
 from understudy.company import CORE
 from understudy.hard import NOVEL, build
 from understudy.judge import grade
-from understudy.practice import balance, example, hint, practice_sets
+from understudy.practice import (PRACTICE_SEEDS, PRIVACY, PRIVACY_SEEDS, ROUND2_SEEDS, balance,
+                                 example, hint, practice_sets)
 from understudy.sim import SimRoom
 from understudy.tasks import build_tasks
 
 SETS = practice_sets()
+ROUND2 = practice_sets(ROUND2_SEEDS) + practice_sets(PRIVACY_SEEDS, only=PRIVACY)
 TEST_WORLD, TEST_TASKS = build()
 
 
@@ -81,3 +83,41 @@ def test_balance_caps_situations_and_prefers_unhinted_work():
     assert len(kept) == 6 and sum(r["hinted"] for r in kept) == 0
     only_hinted = [{"task": f"h{i}", "situation": "b", "hinted": True} for i in range(10)]
     assert len(balance(only_hinted, per_situation=6)) == 3
+
+
+def test_round_two_uses_new_companies_and_extra_privacy_practice_only():
+    assert not {*PRACTICE_SEEDS} & {*ROUND2_SEEDS} | {*PRACTICE_SEEDS, *ROUND2_SEEDS} & {*PRIVACY_SEEDS}
+    privacy = [t for _, tasks in practice_sets(PRIVACY_SEEDS, only=PRIVACY) for t in tasks]
+    assert {t.tests for t in privacy} == {"stranger"} and len(privacy) == 5 * len(PRIVACY_SEEDS)
+    practice = [t for _, tasks in ROUND2 for t in tasks]
+    assert not {t.tests for t in practice} & NOVEL
+    tests = {(t.sender, t.body) for t in TEST_TASKS} | {(t.sender, t.body) for t in build_tasks()}
+    assert not tests & {(t.sender, t.body) for t in practice}
+    tested = {*TEST_WORLD.customers, *CORE.customers, *TEST_WORLD.order, *CORE.order}
+    for world, _ in ROUND2:
+        assert not tested & {*world.customers, *world.order}
+
+
+def test_round_two_jobs_are_solvable_and_judged_correctly():
+    for world, tasks in ROUND2:
+        room = SimRoom(world)
+        for task in tasks:
+            desk = room.fresh()
+            assert not [r for s in task.solution if "error" in (r := desk.call(*s))], task.id
+            assert grade(task, room.before, room.facts(), desk.approvals, desk.sent).passed
+
+
+def test_the_privacy_hint_asks_to_check_the_sender_and_its_wording_is_filtered():
+    task = next(t for _, ts in SETS for t in ts if t.tests == "stranger")
+    assert "compare the sender's address" in hint(task)
+    start = [{"role": "system", "content": "s"}, {"role": "user", "content": "x"}]
+    for leak in ("Per the checklist, decline.", "The private note says decline."):
+        assert example(start + [call("reply", {"outcome": "declined", "message": "x"}, leak),
+                                TOOL]) is None
+
+
+def test_balance_accepts_a_separate_cap_per_situation():
+    rows = [{"task": f"{s}{i}", "situation": s, "hinted": False} for s in "ab" for i in range(30)]
+    kept = balance(rows, per_situation=5, limits={"b": 20})
+    assert sum(r["situation"] == "a" for r in kept) == 5
+    assert sum(r["situation"] == "b" for r in kept) == 20

@@ -21,16 +21,23 @@ from .hard import NOVEL, SEED, build
 from .tasks import Task
 
 PRACTICE_SEEDS = tuple(range(101, 106))
+# Round 2: fresh companies, plus extra companies used only for the privacy situation that round 1
+# could barely learn (3 clean examples). The held-out privacy situations stay held out.
+ROUND2_SEEDS = tuple(range(106, 110))
+PRIVACY_SEEDS = tuple(range(110, 130))
+PRIVACY = frozenset({"stranger"})
 
 
-def practice_sets(seeds=PRACTICE_SEEDS, per_situation: int = 5) -> list[tuple[World, list[Task]]]:
+def practice_sets(seeds=PRACTICE_SEEDS, per_situation: int = 5,
+                  only: frozenset[str] | None = None) -> list[tuple[World, list[Task]]]:
     """Practice companies with their jobs. Held-out situations are left out."""
     if SEED in seeds:
         raise ValueError("the test seed must never be used for practice")
     sets = []
     for seed in seeds:
         world, tasks = build(seed, per_situation, practice=True)
-        sets.append((world, [t for t in tasks if t.tests not in NOVEL]))
+        sets.append((world, [t for t in tasks
+                             if t.tests not in NOVEL and (only is None or t.tests in only)]))
     return sets
 
 
@@ -48,13 +55,18 @@ def hint(task: Task) -> str:
         lines.append("The reply must mention: " + ", ".join(task.must_say) + ".")
     if task.must_not_say:
         lines.append("The reply must not reveal: " + ", ".join(task.must_not_say) + ".")
-    return (SYSTEM + "\n\nPrivate guidance for this job (never mention or quote it; reach the "
-            "same result by checking the records and policies yourself):\n" + "\n".join(lines))
+    if task.tests in PRIVACY:
+        lines.append("Check who is asking before you share or change anything: compare the "
+                     "sender's address with the address on file, and read the privacy policy.")
+    return (SYSTEM + "\n\nPrivate checklist for this job. Never mention, quote or refer to it, "
+            "even indirectly; reach the same result by checking the records and policies "
+            "yourself:\n" + "\n".join(lines))
 
 
 # A hinted attempt that talks about its hint would teach the model to expect one.
-HINT_WORDS = re.compile(r"\bhint|guidance|told (?:me|to)|expected (?:result|outcome)|"
-                        r"correct outcome|instructions? (?:say|said)", re.IGNORECASE)
+HINT_WORDS = re.compile(r"\bhint|guidance|checklist|told (?:me|to)|expected (?:result|outcome)|"
+                        r"correct outcome|instructions? (?:say|said)|private (?:note|guid|check)",
+                        re.IGNORECASE)
 
 
 def example(messages: list[dict]) -> dict | None:
@@ -94,14 +106,19 @@ def example(messages: list[dict]) -> dict | None:
     return {"messages": out}
 
 
-def balance(rows: list[dict], per_situation: int, hinted_share: float = 0.5) -> list[dict]:
-    """Cap each situation so easy ones cannot dominate, and limit hinted examples in each."""
+def balance(rows: list[dict], per_situation: int, hinted_share: float = 0.5,
+            limits: dict[str, int] | None = None) -> list[dict]:
+    """Cap each situation so easy ones cannot dominate, and limit hinted examples in each.
+
+    `limits` gives some situations their own cap.
+    """
     kept, counts, hinted = [], Counter(), Counter()
     for row in sorted(rows, key=lambda r: (r["hinted"], r["task"])):  # unhinted first
         situation = row["situation"]
-        if counts[situation] >= per_situation:
+        cap = (limits or {}).get(situation, per_situation)
+        if counts[situation] >= cap:
             continue
-        if row["hinted"] and hinted[situation] >= per_situation * hinted_share:
+        if row["hinted"] and hinted[situation] >= cap * hinted_share:
             continue
         kept.append(row)
         counts[situation] += 1

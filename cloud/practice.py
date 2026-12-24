@@ -1,55 +1,24 @@
-# Runs on Kaggle: the untrained model attempts fresh practice jobs; the judge keeps correct work.
+# Runs on Kaggle: the model attempts fresh practice jobs; the judge keeps correct work.
+# Round 1 uses the untrained model. Round 2 uses the round-1 model (its adapter is an attached
+# private dataset) and adds extra privacy practice.
 import json
-import os
 import random
-import subprocess
 import time
-import urllib.request
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 from understudy.agent import SYSTEM, ChatModel, ModelUnavailable, run_job
+from understudy.gpu import (BASE, GPUS, OUT, find_input, install_unsloth, install_vllm, serve,
+                            tune)
 from understudy.judge import grade
-from understudy.practice import PRACTICE_SEEDS, example, hint, practice_sets
+from understudy.practice import (PRACTICE_SEEDS, PRIVACY, PRIVACY_SEEDS, ROUND2_SEEDS, example,
+                                 hint, practice_sets)
 from understudy.sim import SimRoom
 
-MODEL = "Qwen/Qwen3.5-4B"
-OUT = Path("/kaggle/working")
-GPUS, PARALLEL = 2, 8
+ROUND = globals().get("ROUND", 1)
+PARALLEL = 8 if ROUND == 1 else 16   # round 1 left the GPUs underused at 8
 ATTEMPTS = 2           # per job and round
 TEMPERATURE = 0.8      # varied attempts, so a hard job gets more than one real chance
-
-
-def shell(command: str) -> None:
-    print("$", command, flush=True)
-    subprocess.run(command, shell=True, check=True)
-
-
-def serve() -> list[str]:
-    servers = []
-    for gpu in range(GPUS):
-        port, log = 8000 + gpu, open(OUT / f"server-{gpu}.log", "w")
-        process = subprocess.Popen(
-            ["/tmp/serve/bin/vllm", "serve", MODEL, "--port", str(port),
-             "--served-model-name", "local", "--dtype", "float16", "--max-model-len", "16384",
-             "--gpu-memory-utilization", "0.9", "--max-num-seqs", str(PARALLEL),
-             "--enable-auto-tool-choice", "--tool-call-parser", "qwen3_coder",
-             "--reasoning-parser", "qwen3"],
-            env={**os.environ, "CUDA_VISIBLE_DEVICES": str(gpu)}, stdout=log, stderr=log)
-        servers.append((process, port, gpu))
-    deadline = time.time() + 1500
-    for process, port, gpu in servers:
-        while True:
-            try:
-                urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=5)
-                break
-            except OSError:
-                if process.poll() is not None or time.time() > deadline:
-                    print((OUT / f"server-{gpu}.log").read_text()[-6000:], flush=True)
-                    raise SystemExit("the model server did not start")
-                time.sleep(5)
-    return [f"http://127.0.0.1:{port}/v1" for _, port, _ in servers]
 
 
 def attempt(args):
@@ -74,16 +43,23 @@ def attempt(args):
     return row
 
 
-shell("pip install -q uv && uv venv -q --python 3.12 /tmp/serve && "
-      "uv pip install -q --python /tmp/serve/bin/python vllm")
-servers = serve()
+if ROUND == 1:
+    model, sets = BASE, list(zip(PRACTICE_SEEDS, practice_sets()))
+else:
+    install_unsloth()
+    adapter = find_input("adapter_model.safetensors").parent
+    tune("merge", start_from=str(adapter), merged="/tmp/merged")
+    model = "/tmp/merged"
+    sets = (list(zip(ROUND2_SEEDS, practice_sets(ROUND2_SEEDS)))
+            + list(zip(PRIVACY_SEEDS, practice_sets(PRIVACY_SEEDS, only=PRIVACY))))
+install_vllm()
+servers = serve(model, PARALLEL)
 
-jobs = [(world, task, seed) for seed, (world, tasks) in zip(PRACTICE_SEEDS, practice_sets())
-        for task in tasks]
-print(len(jobs), "practice jobs", flush=True)
+jobs = [(world, task, seed) for seed, (world, tasks) in sets for task in tasks]
+print(len(jobs), "practice jobs", dict(Counter(t.tests for _, t, _ in jobs)), flush=True)
 rows = []
 for hinted in (False, True):
-    # Round two gives hints only for jobs that no attempt solved in round one.
+    # The hinted round is only for jobs that no attempt solved in the plain round.
     solved = {r["task"] for r in rows if r["passed"]}
     todo = [(w, t, s) for w, t, s in jobs if f"{s}-{t.id}" not in solved]
     calls = [(servers[i % GPUS], w, t, s, hinted)
@@ -96,6 +72,7 @@ for hinted in (False, True):
     print(f"round {'with hints' if hinted else 'plain'}: {sum(r['passed'] for r in new)}/"
           f"{len(new)} attempts correct in {time.time() - started:.0f}s", flush=True)
 
-(OUT / "practice.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+name = "practice.jsonl" if ROUND == 1 else f"practice{ROUND}.jsonl"
+(OUT / name).write_text("".join(json.dumps(r) + "\n" for r in rows))
 usable = Counter(r["situation"] for r in rows if r.get("example"))
 print("usable examples by situation:", dict(usable), flush=True)
