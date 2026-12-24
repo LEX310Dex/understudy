@@ -3,16 +3,18 @@
 An AI employee that does office work in a real ERP, and is judged on the records it leaves
 behind rather than on what it says it did.
 
-**Status: milestone 3 of 6.** Qwen3.5-4B has had one round of fine-tuning on its own
-judge-approved practice work, on free Kaggle GPUs.
+**Status: milestone 3 of 6.** Qwen3.5-4B has had two rounds of fine-tuning on its own
+judge-approved practice work, on free Kaggle GPUs. A static results site is in `site/`.
 
 | Job set | Result | Details |
 |---|---|---|
-| First 20 jobs | Gemini Flash-Lite 17/20; trained Qwen3.5-4B 17/20 thinking first | `docs/baseline-first-20-jobs.txt` |
+| First 20 jobs | Gemini Flash-Lite 17/20; trained Qwen3.5-4B 17/20 thinking first (both rounds) | `docs/baseline-first-20-jobs.txt` |
 | 160 harder jobs, untrained Qwen3.5-4B | 111/160 answering directly, 114/160 thinking first | `docs/baseline-hard-jobs.txt` |
-| 160 harder jobs, trained Qwen3.5-4B | 120/160 answering directly, **130/160 thinking first** (p=0.0025); held-out situations 34 → 40 of 55 | `docs/training-round-1.txt` |
+| 160 harder jobs, after round 1 | 120/160 answering directly, 130/160 thinking first (p=0.0025); held-out situations 34 → 40 of 55 | `docs/training-round-1.txt` |
+| 160 harder jobs, after round 2 | **131/160 answering directly** (vs round 1 p=0.013), **132/160 thinking first** (vs round 1 p=0.81); held-out 41 of 55 thinking first | `docs/training-round-2.txt` |
 
-Privacy refusals are still unsolved (0/5 on all three privacy situations); see the training report.
+Privacy refusals are better but not solved: thinking first, the model now declines 5 of 15
+privacy jobs (0 before), three of them in situations it never practised. See the round-2 report.
 
 Job sets are corrected when a review finds an unfair job, and results from older versions are dropped.
 

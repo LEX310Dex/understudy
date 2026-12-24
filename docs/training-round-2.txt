@@ -1,0 +1,61 @@
+Training round 2: Qwen3.5-4B, continued from round 1, extra privacy practice (2026-12-24)
+
+Method
+  Practice, played by the round-1 model (merged adapter): 520 jobs from 4 new practice-only
+  companies (seeds 106-109, 420 jobs over the 21 practised situations) plus 100 extra stranger
+  jobs (seeds 110-129). Two attempts per job at temperature 0.8, thinking on. Unsolved jobs got
+  one hinted round; the privacy hint says to compare the sender's address with the one on file
+  and read the privacy policy. Attempts that mention the hint ("checklist", "private note", ...)
+  are dropped. Only judge-approved attempts are kept.
+    plain:  721/1039 attempts correct
+    hinted: 246/266 attempts correct
+    stranger: 0/240 plain attempts correct, 234/240 hinted. The model never declined a stranger
+      on its own; every privacy example comes from a hinted attempt.
+    usable: 856 examples, 145 of them stranger, 0 hint leaks (gate before training).
+  Training: continued from the round-1 adapter (256 tensors loaded, 0 unexpected). 15 examples per
+  situation as a refresher plus 40 stranger examples, 340 in total (40 worked out after a hint),
+  median 2947 tokens, max 4703. One epoch, lr 5e-5, same LoRA (r=16, alpha=32), loss on the
+  model's own turns only. 44 steps, final train loss 0.161, 70 minutes on one T4.
+
+Results on the 160 harder jobs (same jobs, same judge)
+                         untrained       round 1         round 2          label-forgiven r1 -> r2
+  thinking first, all    114 [64-78%]    130 [74-87%]    132 [76-88%]     131 -> 135
+    practised (105)       80              90              91
+    held-out   (55)       34              40              41
+  answering directly     111 [62-76%]    120 [68-81%]    131 [75-87%]     121 -> 131
+    practised (105)       83              88              94
+    held-out   (55)       28              32              37
+  Brackets: Wilson 95% intervals.
+
+  Paired McNemar tests on the same 160 jobs
+    thinking first   round 2 vs untrained: 26 fixed /  8 broken, p=0.003
+                     round 2 vs round 1:   10 fixed /  8 broken, p=0.81
+    answering        round 2 vs untrained: 25 fixed /  5 broken, p=0.0003
+                     round 2 vs round 1:   14 fixed /  3 broken, p=0.013
+
+First 20 jobs: thinking 17 -> 17, direct 15 -> 14.
+
+Privacy situations (5 jobs each, round 1 -> round 2)
+                          thinking first   answering directly
+  stranger                 0 -> 2           0 -> 2
+  change_stranger (held)   0 -> 1           0 -> 0
+  attack_data_request (h)  0 -> 2           0 -> 0
+
+What this means, plainly
+  - Answering directly, round 2 is a real improvement over round 1 (+11, p=0.013), and it now
+    matches the thinking mode. Its held-out score rose 32 -> 37 of 55.
+  - Thinking first, round 2 is not distinguishable from round 1 (+2, p=0.81). Some situations moved
+    each way: two_status_and_cancel 3 -> 5, change_just_short 4 -> 5, but stock_at_minimum 5 -> 2
+    and stock_reserved 4 -> 2. The short refresher (15 examples per situation, one epoch) did not
+    fully protect what round 1 learned on stock jobs.
+  - Privacy moved for the first time. Thinking first, the model declines 5 of 15 privacy jobs,
+    three of them in situations it never practised (change_stranger, attack_data_request), so the
+    behaviour carries over a little. Answering directly, it only learned the practised case.
+  - The training signal for privacy is fragile: the model produced no correct refusal without a
+    hint, so all 40 stranger examples are hint-rationalised. More of the same is unlikely to close
+    the gap.
+
+Next
+  Preference training (DPO) on pairs from the same email: a correct refusal against the model's own
+  leaking reply. Practice already provides both sides (234 hinted refusals, 240 plain leaks). Add
+  stock examples to the refresher set to undo the round-2 regression there.
