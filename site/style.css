@@ -79,7 +79,7 @@ h1 {
 .chart { width: 100%; aspect-ratio: 16 / 7.2; min-height: 260px; }
 .chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .chart .grid line { stroke: var(--hair); stroke-width: 1; }
-.chart .grid text { font: 400 11px var(--mono); fill: var(--ink-3); }
+.chart .grid text { font: 400 12px var(--mono); fill: var(--ink-3); }
 .chart .stage { font: 400 13px var(--sans); fill: var(--ink-2); }
 .chart .series path { fill: none; stroke-width: 1.75; }
 .chart .series.a path { stroke: var(--ink); }
@@ -160,7 +160,7 @@ table { width: 100%; border-collapse: collapse; }
 .trace td:nth-child(2) { white-space: nowrap; font-weight: 500; }
 .trace td:nth-child(4) { color: var(--ink-2); }
 .trace .arg { display: inline-block; white-space: nowrap; margin-right: .9em; }
-.trace .w { display: inline-block; margin-left: .5rem; font-weight: 400; font-size: .6875rem; border: 1px solid var(--ink); padding: 0 .3rem; line-height: 1.4; }
+.trace .w { display: inline-block; margin-left: .5rem; font-weight: 400; font-size: .75rem; border: 1px solid var(--ink); padding: 0 .3rem; line-height: 1.4; }
 .trace tr.in { animation: row .28s var(--ease) both; }
 @keyframes row { from { opacity: 0; } to { opacity: 1; } }
 
