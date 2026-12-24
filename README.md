@@ -3,14 +3,16 @@
 An AI employee that does office work in a real ERP, and is judged on the records it leaves
 behind rather than on what it says it did.
 
-**Status: milestone 3 of 6.** Free models have tried two job sets, some only partly because of free
-limits. No model has been trained yet, so every number below is a starting point, not a result of
-this project's training.
+**Status: milestone 3 of 6.** Qwen3.5-4B has had one round of fine-tuning on its own
+judge-approved practice work, on free Kaggle GPUs.
 
-| Job set | Best complete or longest run | Details |
+| Job set | Result | Details |
 |---|---|---|
-| First 20 jobs | Gemini Flash-Lite, 17/20 | `docs/baseline-first-20-jobs.txt` |
-| 160 harder jobs | Qwen3.5-4B untrained: 111/160 answering directly, 114/160 thinking first | `docs/baseline-hard-jobs.txt` |
+| First 20 jobs | Gemini Flash-Lite 17/20; trained Qwen3.5-4B 17/20 thinking first | `docs/baseline-first-20-jobs.txt` |
+| 160 harder jobs, untrained Qwen3.5-4B | 111/160 answering directly, 114/160 thinking first | `docs/baseline-hard-jobs.txt` |
+| 160 harder jobs, trained Qwen3.5-4B | 120/160 answering directly, **130/160 thinking first** (p=0.0025); held-out situations 34 → 40 of 55 | `docs/training-round-1.txt` |
+
+Privacy refusals are still unsolved (0/5 on all three privacy situations); see the training report.
 
 Job sets are corrected when a review finds an unfair job, and results from older versions are dropped.
 
