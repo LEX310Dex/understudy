@@ -21,6 +21,7 @@
     <nav aria-label="Sections">
       <a href="#results">Results</a>
       <a href="#replays">Replays</a>
+      <a href="#inbox">Inbox</a>
       <a href="#method">Method</a>
       <a href="#limits">Limitations</a>
       <a href="https://github.com/LEX310Dex" rel="noopener">Code</a>
@@ -130,9 +131,39 @@
     </div>
   </section>
 
+  <section id="inbox" class="wrap section" aria-labelledby="inbox-title" data-inbox hidden>
+    <div class="row">
+      <h2 class="label" id="inbox-title"><span>3</span>In the inbox</h2>
+      <div class="body">
+        <p class="lead">One email from arrival to the last message: Gmail, the n8n workflow, the clerk working
+          in Odoo through the Understudy API, the record check, and the reply or the approval on Telegram.</p>
+
+        <div class="flow">
+          <div class="flow-top">
+            <div class="tabs" role="radiogroup" aria-label="Recorded run" data-runs></div>
+            <div class="flow-ctl">
+              <button type="button" data-act="back" aria-label="Previous step">&larr;</button>
+              <button type="button" class="flow-play" data-act="play" aria-label="Play">Play</button>
+              <button type="button" data-act="next" aria-label="Next step">&rarr;</button>
+            </div>
+          </div>
+          <p class="flow-sample" data-sample hidden>Sample data for development, not a recorded run.</p>
+          <div class="flow-canvas" data-canvas></div>
+          <p class="flow-now" aria-live="polite" data-now></p>
+          <ol class="flow-steps" data-steps aria-label="Steps of the run, real times in UTC"></ol>
+        </div>
+
+        <p class="note flow-note">A recording, not a live demo: Gmail, n8n, the Understudy API and Odoo run privately
+          on one laptop, with the final model (round 3, thinking first) served from a free Kaggle GPU. These are
+          chosen runs, shown at their real times and compressed for playback; for how often the model gets a job
+          right, see <a href="#results">Results</a>.<span data-attempts></span></p>
+      </div>
+    </div>
+  </section>
+
   <section id="method" class="wrap section" aria-labelledby="method-title">
     <div class="row">
-      <h2 class="label" id="method-title"><span>3</span>Method</h2>
+      <h2 class="label" id="method-title"><span>4</span>Method</h2>
       <div class="body cols">
         <div>
           <h3><span>3.1</span>Environment</h3>
@@ -169,7 +200,7 @@
 
   <section id="limits" class="wrap section" aria-labelledby="limits-title">
     <div class="row">
-      <h2 class="label" id="limits-title"><span>4</span>Limitations</h2>
+      <h2 class="label" id="limits-title"><span>5</span>Limitations</h2>
       <div class="body">
         <p class="lead">The kept model is reliable only when it thinks first. Answering directly it scores 133 of
           160 (124 on the confirmation set) and still discloses other customers' records in 10 of the 15 privacy jobs
@@ -194,6 +225,8 @@
 </footer>
 
 <script src="data.js"></script>
+<script src="inbox.js"></script>
+<script src="player.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
