@@ -41,7 +41,8 @@
           model (Qwen3.5-4B) is fine-tuned on its own verified attempts, first by imitation and then by
           preference tuning on passing and failing attempts at the same job. The kept model improves from
           <span data-k="base"></span> to <span data-k="final"></span> of 160 held-out test jobs, including
-          situations it never practised, and no longer discloses other customers' records.</p>
+          situations it never practised. A fresh confirmation set, run once, gives the same 150, and there the
+          model keeps other customers' records out of its replies in 13 of 15 privacy jobs, against none untrained.</p>
       </div>
     </div>
 
@@ -158,7 +159,9 @@
           <h3><span>3.4</span>Evaluation</h3>
           <p>160 hard test jobs across 32 situations, 11 of which are never practised. Results are reported with
             Wilson intervals and paired McNemar tests on the same jobs, in two reasoning modes. The bar for
-            stopping was agreed before round 3, and a separate confirmation set is run once, on the kept model.</p>
+            stopping was agreed before round 3. A separate confirmation set, fixed before training, was run once on
+            the kept model: 150 of 160 thinking first, 49 of 55 never-practised, 35 fixed and none broken against
+            the untrained model (p &lt; 10<sup>−10</sup>).</p>
         </div>
       </div>
     </div>
@@ -169,9 +172,10 @@
       <h2 class="label" id="limits-title"><span>4</span>Limitations</h2>
       <div class="body">
         <p class="lead">The kept model is reliable only when it thinks first. Answering directly it scores 133 of
-          160 and still discloses other customers' records in 10 of the 15 privacy jobs; training that mode in round 4 cost the
-          thinking mode more than it gained. A policy quoted inside the customer's own email still talks the model
-          into a return it should refuse in 3 of 5 jobs.</p>
+          160 (124 on the confirmation set) and still discloses other customers' records in 10 of the 15 privacy jobs
+          (11 there); training that mode in round 4 cost the thinking mode more than it gained. Even thinking first,
+          2 of the 15 confirmation privacy jobs leaked another customer's details. A policy quoted inside the
+          customer's own email still talks the model into a return it should refuse in 3 of 5 jobs, on both sets.</p>
         <p class="lead muted">The test set is synthetic and generated from the same templates as practice, with
           disjoint companies, names and wording. Results on real customer email may differ.</p>
       </div>
