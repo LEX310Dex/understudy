@@ -2,6 +2,7 @@
 # Round 1 trains the base model on round-1 practice. Round 2 continues from the round-1 adapter on
 # round-2 practice: a smaller, targeted set for one epoch at a lower learning rate.
 # Round 3 merges the round-2 model and preference-tunes a fresh adapter on top of it with DPO.
+# Round 4 merges round 2 and round 3, then preference-tunes on pairs collected answering directly.
 import json
 import time
 from collections import Counter
@@ -11,7 +12,8 @@ from pathlib import Path
 
 from understudy import company as co
 from understudy.agent import TOOLS, ChatModel, ModelUnavailable
-from understudy.gpu import GPUS, OUT, find_input, install_unsloth, install_vllm, serve, shell, tune
+from understudy.gpu import (GPUS, OUT, find_input, install_unsloth, install_vllm, merge_chain,
+                            serve, shell, tune)
 from understudy.hard import build
 from understudy.practice import balance
 from understudy.prefs import cap
@@ -32,8 +34,10 @@ else:
     # Preference pairs: privacy gets most of the weight, every other situation a share, so DPO
     # fixes the refusals without pushing the rest around. beta and the likelihood weight follow
     # common DPO practice (0.1) and RPO (1.0); the learning rate is the usual LoRA range.
+    # Round 4 keeps every setting of round 3, so the only change is the pairs' mode.
     SOURCE, PER_SITUATION, LIMITS, EPOCHS, LR = "prefs.jsonl", 30, {"stranger": 150}, 1, 2e-5
     BETA, RPO_ALPHA = 0.1, 1.0
+    ADAPTERS = ["round2"] if ROUND == 3 else ["round2", "round3"]
 NAME = "trained-qwen3.5-4b" if ROUND == 1 else f"trained{ROUND}-qwen3.5-4b"
 
 
@@ -77,12 +81,12 @@ print("per situation:", dict(Counter(r["situation"] for r in chosen)), flush=Tru
 # 2. Training, in its own environment so the GPU is free afterwards.
 shell("nvidia-smi --query-gpu=name,memory.total --format=csv")
 install_unsloth()
-start = str(find_input("adapter_model.safetensors").parent) if ROUND > 1 else None
+start = str(find_input("adapter_model.safetensors").parent) if ROUND in (2,) else None
 if ROUND < 3:
     tune("train", data="/tmp/sft_input.json", tools="/tmp/tools.json", hours=TRAIN_HOURS,
          epochs=EPOCHS, lr=LR, merged=MERGED, start_from=start)
 else:
-    tune("merge", start_from=start, merged="/tmp/previous")
+    merge_chain(ADAPTERS, "/tmp/previous")
     tune("dpo", base="/tmp/previous", data="/tmp/dpo_input.json", tools="/tmp/tools.json",
          hours=TRAIN_HOURS, epochs=EPOCHS, lr=LR, beta=BETA, rpo_alpha=RPO_ALPHA, merged=MERGED)
     shell("rm -rf /tmp/previous")

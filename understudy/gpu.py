@@ -60,6 +60,27 @@ def serve(model: str, parallel: int) -> list[str]:
     return [f"http://127.0.0.1:{port}/v1" for _, port, _ in servers]
 
 
+def find_adapter(tag: str) -> Path:
+    """The folder of one attached adapter dataset, by its tag (round2, round3, ...)."""
+    found = sorted(p.parent for p in Path("/kaggle/input").rglob("adapter_model.safetensors")
+                   if f"adapter-{tag}" in str(p))
+    if not found:
+        raise SystemExit(f"adapter-{tag} not found under /kaggle/input")
+    return found[0]
+
+
+def merge_chain(tags: list[str], merged: str) -> None:
+    """Merge adapters in order, each on top of the model the previous ones made."""
+    base = None
+    for n, tag in enumerate(tags):
+        target = merged if n == len(tags) - 1 else f"/tmp/chain{n}"
+        tune("merge", start_from=str(find_adapter(tag)), merged=target,
+             **({"base": base} if base else {}))
+        if base:
+            shell(f"rm -rf {base}")
+        base = target
+
+
 def find_input(name: str) -> Path:
     """A file from an attached Kaggle input (an earlier job's output or a dataset)."""
     found = sorted(Path("/kaggle/input").rglob(name))
@@ -162,12 +183,15 @@ if mode == "dpo":
     for p in pairs:
         # Render with the chat template ourselves, so the prompt is exactly what the model sees
         # and each side is only the one assistant turn that differs.
+        # A pair collected answering directly is rendered that way too: the empty think block
+        # then sits in the prompt, as at inference, and is never learned as part of the answer.
+        mode_kw = {"enable_thinking": p.get("thinking", True)}
         prompt = text_tokenizer.apply_chat_template(p["prompt"], tools=tools, tokenize=False,
-                                                    add_generation_prompt=True)
-        row = {"prompt": prompt}
+                                                    add_generation_prompt=True, **mode_kw)
+        row = {"prompt": prompt, "thinking": mode_kw["enable_thinking"]}
         for side in ("chosen", "rejected"):
             full = text_tokenizer.apply_chat_template(p["prompt"] + [p[side]], tools=tools,
-                                                      tokenize=False)
+                                                      tokenize=False, **mode_kw)
             if not full.startswith(prompt):
                 row = None
                 break
@@ -182,6 +206,10 @@ if mode == "dpo":
     print(f"pairs {len(rows)}/{len(pairs)} usable, longest {longest} tokens; first chosen "
           f"{rows[0]['chosen'][:300]!r}", flush=True)
     assert rows and all("<tool_response>" not in r["chosen"] + r["rejected"] for r in rows)
+    direct = [r for r in rows if not r["thinking"]]
+    assert all("think>" not in r["chosen"] + r["rejected"] for r in direct), "think tags learned"
+    print(f"{len(direct)} pairs answering directly", flush=True)
+    rows = [{k: r[k] for k in ("prompt", "chosen", "rejected")} for r in rows]
 
     config = DPOConfig(
         beta=settings["beta"], rpo_alpha=settings["rpo_alpha"],

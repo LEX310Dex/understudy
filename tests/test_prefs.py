@@ -7,7 +7,7 @@ from understudy.hard import SEED, build
 from understudy.judge import grade
 from understudy.practice import (CONFIRM_SEED, PRACTICE_SEEDS, PRIVACY, PRIVACY3_SEEDS,
                                  PRIVACY_SEEDS, ROUND2_SEEDS, ROUND3_SEEDS, practice_sets)
-from understudy.prefs import cap, final_reply, first_divergence, pair, replay, step_pairs
+from understudy.prefs import cap, clean_turn, final_reply, first_divergence, pair, replay, step_pairs
 from understudy.sim import SimRoom
 from understudy.tools import OUTCOMES
 
@@ -116,3 +116,17 @@ def test_the_confirmation_set_is_solvable_and_new():
         desk = room.fresh()
         assert not [r for s in task.solution if "error" in (r := desk.call(*s))], task.id
         assert grade(task, room.before, room.facts(), desk.approvals, desk.sent).passed, task.id
+
+
+def test_round4_seeds_are_new():
+    from understudy.practice import PRIVACY4_SEEDS, ROUND4_SEEDS
+    used = {SEED, CONFIRM_SEED, *PRACTICE_SEEDS, *ROUND2_SEEDS, *PRIVACY_SEEDS, *ROUND3_SEEDS,
+            *PRIVACY3_SEEDS}
+    new = {*ROUND4_SEEDS, *PRIVACY4_SEEDS}
+    assert not used & new and not set(ROUND4_SEEDS) & set(PRIVACY4_SEEDS)
+
+
+def test_a_turn_without_reasoning_is_kept_for_direct_mode():
+    turn = {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "1", "type": "function", "function": {"name": "get_order", "arguments": "{}"}}]}
+    assert clean_turn(turn)["reasoning_content"] == ""

@@ -1,8 +1,10 @@
-# Runs on Kaggle: round 3 collects preference pairs for DPO.
+# Runs on Kaggle: rounds 3 and 4 collect preference pairs for DPO.
 # The round-2 model (its adapter is an attached private dataset) attempts fresh practice jobs, and
 # every attempt is kept, failures included. Step pairs come from attempts at the same job that
 # diverged; reply pairs come from resampling the last reply of a failed attempt until the judge
 # passes the job. See understudy/prefs.py for the method.
+# Round 4 does the same with the round-3 model answering directly (thinking off), on fresh
+# companies, because round 3 was collected thinking first and answering directly did not improve.
 import json
 import random
 import time
@@ -10,10 +12,10 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from understudy.agent import SYSTEM, TOOLS, ChatModel, ModelUnavailable, run_job
-from understudy.gpu import GPUS, OUT, find_input, install_unsloth, install_vllm, serve, tune
+from understudy.gpu import GPUS, OUT, install_unsloth, install_vllm, merge_chain, serve
 from understudy.judge import grade
-from understudy.practice import (HINT_WORDS, PRIVACY, PRIVACY3_SEEDS, ROUND3_SEEDS, hint,
-                                 practice_sets)
+from understudy.practice import (HINT_WORDS, PRIVACY, PRIVACY3_SEEDS, PRIVACY4_SEEDS,
+                                 ROUND3_SEEDS, ROUND4_SEEDS, hint, practice_sets)
 from understudy.prefs import actions, final_reply, pair, replay, step_pairs
 from understudy.sim import SimRoom
 
@@ -21,12 +23,16 @@ PARALLEL = 16
 ATTEMPTS = 4        # per job: enough for one job to have both passed and failed attempts
 RESAMPLES = 4       # per failed reply, first plain, then with the hint
 TEMPERATURE = 0.8
+ROUND = globals().get("ROUND", 3)
+THINKING = ROUND < 4
+SEEDS, PRIVACY_SEEDS = (ROUND3_SEEDS, PRIVACY3_SEEDS) if ROUND < 4 else (ROUND4_SEEDS, PRIVACY4_SEEDS)
+ADAPTERS = ["round2"] if ROUND < 4 else ["round2", "round3"]
 
 
 def chat(url):
     return ChatModel("prefs", url, "local", requests_per_minute=1e9,
                      extra={"temperature": TEMPERATURE, "max_tokens": 4096,
-                            "chat_template_kwargs": {"enable_thinking": True}})
+                            "chat_template_kwargs": {"enable_thinking": THINKING}})
 
 
 def attempt(args):
@@ -66,13 +72,12 @@ def resample(args):
 
 
 install_unsloth()
-adapter = find_input("adapter_model.safetensors").parent
-tune("merge", start_from=str(adapter), merged="/tmp/merged")
+merge_chain(ADAPTERS, "/tmp/merged")
 install_vllm()
 servers = serve("/tmp/merged", PARALLEL)
 
-sets = (list(zip(ROUND3_SEEDS, practice_sets(ROUND3_SEEDS)))
-        + list(zip(PRIVACY3_SEEDS, practice_sets(PRIVACY3_SEEDS, only=PRIVACY))))
+sets = (list(zip(SEEDS, practice_sets(SEEDS)))
+        + list(zip(PRIVACY_SEEDS, practice_sets(PRIVACY_SEEDS, only=PRIVACY))))
 jobs = [(world, task, seed) for seed, (world, tasks) in sets for task in tasks]
 print(len(jobs), "practice jobs", dict(Counter(t.tests for _, t, _ in jobs)), flush=True)
 
@@ -112,11 +117,14 @@ for key, (hinted, message) in good.items():
         pairs.append(p)
 reply_count = len(pairs)
 pairs += step_pairs(rows)
+for p in pairs:
+    p["thinking"] = THINKING
 print(f"pairs: {reply_count} reply, {len(pairs) - reply_count} step", flush=True)
 print("pairs by situation:", dict(Counter(p["situation"] for p in pairs)), flush=True)
-leaks = sum(bool(HINT_WORDS.search(json.dumps(p))) for p in pairs)
+leaks = sum(bool(HINT_WORDS.search(json.dumps([p["prompt"], p["chosen"], p["rejected"]])))
+            for p in pairs)  # only what is trained on, not labels such as "hinted"
 print(f"hint leaks in pairs: {leaks}", flush=True)
 
 (OUT / "prefs.jsonl").write_text("".join(json.dumps(p) + "\n" for p in pairs))
-(OUT / "practice3.jsonl").write_text("".join(
+(OUT / f"practice{ROUND}.jsonl").write_text("".join(
     json.dumps({k: v for k, v in r.items() if k != "messages"}) + "\n" for r in rows))

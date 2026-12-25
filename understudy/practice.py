@@ -32,6 +32,10 @@ ROUND3_SEEDS = tuple(range(130, 133))
 PRIVACY3_SEEDS = tuple(range(133, 149))
 # A second test set with the test name pool and new companies, customers and numbers (the email
 # templates are shared). Used once, for the final claim, and never for any decision before it.
+# Round 4 (preference pairs, answering directly): fresh companies again, since round 3 was
+# collected with thinking on and answering directly got no signal of its own.
+ROUND4_SEEDS = tuple(range(150, 153))
+PRIVACY4_SEEDS = tuple(range(153, 169))
 CONFIRM_SEED = 20270115
 
 
