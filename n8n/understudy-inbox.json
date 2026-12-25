@@ -1,0 +1,481 @@
+{
+  "id": "understudyInbox1",
+  "name": "Understudy - inbox",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "in:inbox -from:me",
+          "readStatus": "unread"
+        },
+        "options": {}
+      },
+      "id": "6a1b0000-0002-4c1a-9a00-000000000001",
+      "name": "New email",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e1",
+              "name": "sender",
+              "value": "={{ $json.from.value[0].address }}",
+              "type": "string"
+            },
+            {
+              "id": "e2",
+              "name": "subject",
+              "value": "={{ $json.subject }}",
+              "type": "string"
+            },
+            {
+              "id": "e3",
+              "name": "body",
+              "value": "={{ $json.text || $json.textAsHtml }}",
+              "type": "string"
+            },
+            {
+              "id": "e4",
+              "name": "messageId",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "e5",
+              "name": "source",
+              "value": "gmail",
+              "type": "string"
+            },
+            {
+              "id": "e6",
+              "name": "telegramChat",
+              "value": "PASTE_YOUR_TELEGRAM_CHAT_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6a1b0000-0002-4c1a-9a00-000000000002",
+      "name": "Read the email",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        200
+      ],
+      "notes": "Put your Telegram chat id in telegramChat (message @userinfobot to get it)."
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "understudyJob001",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "6a1b0000-0002-4c1a-9a00-000000000003",
+      "name": "Understudy handles it",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.send_ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6a1b0000-0002-4c1a-9a00-000000000004",
+      "name": "Safe to send?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        680,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "reply",
+        "messageId": "={{ $('Read the email').item.json.messageId }}",
+        "emailType": "text",
+        "message": "={{ $json.message }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "6a1b0000-0002-4c1a-9a00-000000000005",
+      "name": "Reply to the customer",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        920,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Read the email').item.json.telegramChat }}",
+        "text": "=Held a reply to {{ $json.sender }} ({{ $json.subject }})\nWhy: {{ $json.problems.length ? $json.problems.join('; ') : 'this address is not on the allow list' }}\n\nDraft:\n{{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "6a1b0000-0002-4c1a-9a00-000000000006",
+      "name": "Hold it and tell me",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        920,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.approvals.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6a1b0000-0002-4c1a-9a00-000000000007",
+      "name": "Needs approval?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        680,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "approvals",
+        "include": "selectedOtherFields",
+        "fieldsToInclude": "sender, send_ok",
+        "options": {}
+      },
+      "id": "6a1b0000-0002-4c1a-9a00-000000000008",
+      "name": "One per approval",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        920,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "chatId": "={{ $('Read the email').item.json.telegramChat }}",
+        "message": "={{ $json.sender }} needs a {{ $json.action }} on {{ $json.reference }}: EUR {{ $json.amount }}\nReason: {{ $json.reason }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Approve",
+            "disapproveLabel": "Decline"
+          }
+        },
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "6a1b0000-0002-4c1a-9a00-000000000009",
+      "name": "Ask me on Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1140,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://127.0.0.1:8070/approvals/{{ $('One per approval').item.json.id }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { decision: $json.data.approved ? 'approve' : 'decline' } }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "6a1b0000-0002-4c1a-9a00-000000000010",
+      "name": "Record the decision",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1360,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Read the email').item.json.telegramChat }}",
+        "text": "={{ $json.error ? 'Not done: ' + $json.error : ($json.status === 'approved' ? 'Done: ' + $json.done : 'Declined, nothing changed.') }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "6a1b0000-0002-4c1a-9a00-000000000011",
+      "name": "Tell me what happened",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1580,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c3",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "approved",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "c4",
+              "leftValue": "={{ $('One per approval').item.json.send_ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6a1b0000-0002-4c1a-9a00-000000000012",
+      "name": "Approved and allowed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1580,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "reply",
+        "messageId": "={{ $('Read the email').item.json.messageId }}",
+        "emailType": "text",
+        "message": "=A quick update: this has now been approved and carried out ({{ $json.done }}).\n\nBrightleaf Supply Back Office",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "6a1b0000-0002-4c1a-9a00-000000000013",
+      "name": "Follow up by email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1800,
+        460
+      ]
+    }
+  ],
+  "connections": {
+    "New email": {
+      "main": [
+        [
+          {
+            "node": "Read the email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the email": {
+      "main": [
+        [
+          {
+            "node": "Understudy handles it",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Understudy handles it": {
+      "main": [
+        [
+          {
+            "node": "Safe to send?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Needs approval?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Safe to send?": {
+      "main": [
+        [
+          {
+            "node": "Reply to the customer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hold it and tell me",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs approval?": {
+      "main": [
+        [
+          {
+            "node": "One per approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "One per approval": {
+      "main": [
+        [
+          {
+            "node": "Ask me on Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask me on Telegram": {
+      "main": [
+        [
+          {
+            "node": "Record the decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record the decision": {
+      "main": [
+        [
+          {
+            "node": "Tell me what happened",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Approved and allowed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved and allowed?": {
+      "main": [
+        [
+          {
+            "node": "Follow up by email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "active": false
+}
