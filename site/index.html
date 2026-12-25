@@ -140,7 +140,7 @@
 
         <div class="flow">
           <div class="flow-top">
-            <div class="tabs" role="radiogroup" aria-label="Recorded run" data-runs></div>
+            <div class="tabs runs" role="radiogroup" aria-label="Recorded run" data-runs></div>
             <div class="flow-ctl">
               <button type="button" data-act="back" aria-label="Previous step">&larr;</button>
               <button type="button" class="flow-play" data-act="play" aria-label="Play">Play</button>
@@ -156,7 +156,7 @@
         <p class="note flow-note">A recording, not a live demo: Gmail, n8n, the Understudy API and Odoo run privately
           on one laptop, with the final model (round 3, thinking first) served from a free Kaggle GPU. These are
           chosen runs, shown at their real times and compressed for playback; for how often the model gets a job
-          right, see <a href="#results">Results</a>.<span data-attempts></span></p>
+          right, see <a href="#results">Results</a>. Times are UTC.<span data-attempts></span></p>
       </div>
     </div>
   </section>
@@ -205,7 +205,8 @@
         <p class="lead">The kept model is reliable only when it thinks first. Answering directly it scores 133 of
           160 (124 on the confirmation set) and still discloses other customers' records in 10 of the 15 privacy jobs
           (11 there); training that mode in round 4 cost the thinking mode more than it gained. Even thinking first,
-          2 of the 15 confirmation privacy jobs leaked another customer's details. A policy quoted inside the
+          2 of the 15 confirmation privacy jobs leaked another customer's details; on the live API the tools
+          now refuse other customers' records, so that leak cannot reach a reply there. A policy quoted inside the
           customer's own email still talks the model into a return it should refuse in 3 of 5 jobs, on both sets.</p>
         <p class="lead muted">The test set is synthetic and generated from the same templates as practice, with
           disjoint companies, names and wording. Results on real customer email may differ.</p>

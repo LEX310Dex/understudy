@@ -165,11 +165,12 @@
     const r = run();
     list.replaceChildren();
     r.steps.forEach((st, k) => {
-      const li = el("li", `st ${st.kind}`);
+      const li = el("li", `st ${st.kind}${st.ok === false ? " bad" : ""}`);
       const head = el("button", "st-head");
       head.type = "button";
       head.append(el("time", null, clock(r.date, st.t)), el("span", "st-title", st.title));
       if (st.kind === "wait") head.append(el("span", "st-took", `waited ${span(st.seconds)}`));
+      if (st.kind === "think") head.append(el("span", "st-took", span(st.seconds)));
       head.addEventListener("click", () => { pause(); go(k, true); });
       li.append(head);
       if (st.detail) li.append(el("p", "st-detail", st.detail));
@@ -209,8 +210,10 @@
         b.el.textContent = reached.has(b.from) && reached.has(b.to) ? "1 item" : "";
       if (view.tools) {
         const calls = steps.slice(0, state.i + 1).filter((s) => s.kind === "tool");
-        view.tools.replaceChildren(...calls.map((c, j) =>
-          svg("text", { y: j * 16, class: "call" + (j === calls.length - 1 && st.kind === "tool" ? " now" : "") }, c.title)));
+        const lines = calls.map((c, j) =>
+          svg("text", { y: j * 16, class: "call" + (j === calls.length - 1 && st.kind === "tool" ? " now" : "") }, c.title));
+        if (st.kind === "think") lines.push(svg("text", { y: calls.length * 16, class: "call now thinking" }, "thinking…"));
+        view.tools.replaceChildren(...lines);
       }
       const from = steps[prev] && steps[prev].node;
       if (!jump && from && from !== st.node) travel(from, st.node);

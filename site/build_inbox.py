@@ -23,7 +23,8 @@ WORKFLOW = ROOT / "n8n" / "understudy-inbox.json"
 RUNTIME = ROOT / "runtime" / "inbox"
 OUT = Path(__file__).resolve().parent / "inbox.js"
 
-CUSTOMER = "customer@harborlegal.example"
+# one stand-in for the sender: in the recording one real address played several demo customers
+CUSTOMER = "sender@customer.example"
 OFFICE = "office@understudy.example"
 STRANGER = "someone@elsewhere.example"
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -111,6 +112,31 @@ def _follow_up(workflow: dict, done: str) -> str:
     return template.replace("{{ $json.done }}", done)
 
 
+def _turns(api: dict) -> list[tuple[dict | None, list[dict]]]:
+    """The API's actions grouped by the model turn that made them, with that turn's reasoning.
+
+    With reasoning logged, each turn names its tools; without it, calls made at the same moment
+    count as one turn.
+    """
+    actions, thinking = list(api.get("actions", [])), api.get("thinking") or []
+    turns: list[tuple[dict | None, list[dict]]] = []
+    if thinking:
+        for turn in thinking:
+            count = max(1, len(turn.get("tools") or []))
+            taken, actions = actions[:count], actions[count:]
+            if taken:
+                turns.append((turn, taken))
+        if actions:
+            turns.append((None, actions))
+        return turns
+    for action in actions:
+        if turns and action.get("t") == turns[-1][1][0].get("t"):
+            turns[-1][1].append(action)
+        else:
+            turns.append((None, [action]))
+    return turns
+
+
 def run_steps(execution: dict, workflow: dict) -> tuple[list[dict], dict, float]:
     """The run as timed steps (seconds from the email's arrival), plus the API result."""
     runs = execution["data"]["resultData"]["runData"]
@@ -121,9 +147,9 @@ def run_steps(execution: dict, workflow: dict) -> tuple[list[dict], dict, float]
     email = _json(runs, "Read the email")
     steps = []
 
-    def add(t, node, kind, title, detail="", seconds=0.0):
+    def add(t, node, kind, title, detail="", seconds=0.0, **extra):
         steps.append({"t": round(t, 3), "node": node, "kind": kind, "title": title,
-                      "detail": _plain(detail), "seconds": round(seconds, 3)})
+                      "detail": _plain(detail), "seconds": round(seconds, 3), **extra})
 
     for name in sorted(runs, key=at):
         if name == "New email":
@@ -134,14 +160,28 @@ def run_steps(execution: dict, workflow: dict) -> tuple[list[dict], dict, float]
         elif name == API_NODE:
             add(at(name), name, "node", "Sent to the Understudy API",
                 f"{api.get('model', '')}, {api.get('steps', 0)} steps", took(name))
-            for action in api.get("actions", []):
-                detail = _short(action.get("args", {}), 140) + "\n→ " + _short(action.get("result"))
-                add(at(name) + action.get("t", 0.0), name, "tool", action["tool"], detail)
+            last = 0.0  # seconds into the API call when the previous turn's actions ended
+            for turn, actions in _turns(api):
+                start = actions[0].get("t", last)
+                if start - last >= 1.5:  # the model reasoned before this turn's actions
+                    text = (turn or {}).get("text", "")
+                    add(at(name) + last, name, "think", "Thinking",
+                        _short(" ".join(text.split()), 400) if text
+                        else "The model's reasoning was not kept for this run.", start - last)
+                for action in actions:
+                    # the reply tool hands the reply to the API; whether it is sent is decided later
+                    result = ("handed to the record check" if action["tool"] == "reply"
+                              else _short(action.get("result")))
+                    detail = _short(action.get("args", {}), 140) + "\n→ " + result
+                    add(at(name) + action.get("t", 0.0), name, "tool", action["tool"], detail)
+                last = max(a.get("t", last) for a in actions)
             check = ("Nothing wrong: the records and the reply agree."
                      if api.get("verified") else "; ".join(api.get("problems", [])))
             changed = ", ".join(api.get("added", []))
-            add(at(name) + api.get("check_t", took(name)), name, "check", "Record check",
-                check + (f"\nRecorded: {changed}" if changed else "\nNothing changed in Odoo."))
+            ok = bool(api.get("verified"))
+            add(at(name) + api.get("check_t", took(name)), name, "check",
+                "Record check passed" if ok else "Record check failed",
+                check + (f"\nRecorded: {changed}" if changed else "\nNothing changed in Odoo."), ok=ok)
         elif name == "Safe to send?":
             add(at(name), name, "node", "Safe to send?",
                 "yes: allowed address, clean check" if api.get("send_ok") else "no: held")
@@ -160,11 +200,18 @@ def run_steps(execution: dict, workflow: dict) -> tuple[list[dict], dict, float]
             add(at(name), name, "send", "Approval asked on Telegram",
                 _json(runs, name).get("result", {}).get("text", ""), took(name))
         elif name == "Wait for my decision":
-            after = [n for n in runs if at(n) > at(name)]
-            end = min((at(n) for n in after), default=at(name) + took(name))
+            # n8n timestamps a Wait node when it resumes: the wait runs from the end of the node
+            # before it to the start of the node after it
+            feeds = [src for src, outs in workflow["connections"].items()
+                     for targets in outs.get("main", []) for tgt in (targets or [])
+                     if tgt["node"] == name and src in runs]
+            start = max((at(n) + took(n) for n in feeds), default=at(name))
+            leads = [tgt["node"] for targets in workflow["connections"].get(name, {}).get("main", [])
+                     for tgt in (targets or []) if tgt["node"] in runs]
+            end = min((at(n) for n in leads), default=at(name) + took(name))
             decision = _json(runs, name).get("query", {}).get("decision", "")
-            add(at(name), name, "wait", "Waiting for a person",
-                f"opened: {decision}" if decision else "", end - at(name))
+            add(min(start, at(name)), name, "wait", "Waiting for a person",
+                f"opened: {decision}" if decision else "", max(0.0, end - start))
         elif name == "Record the decision":
             d = _json(runs, name)
             detail = (f"{d.get('status', '')}: {d.get('done') or 'nothing changed'}"

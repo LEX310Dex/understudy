@@ -43,6 +43,28 @@ To make yourself a known customer, so the clerk can look up "your" orders, start
 
 Google keeps a Testing-mode sign-in for 7 days; after that, sign in again on the credential.
 
+## With the trained model (for a recording)
+
+The laptop has no GPU, so the final model runs on Kaggle for one session:
+
+```powershell
+.venv\Scripts\python.exe cloud\push.py serve3 start
+```
+
+The job merges the round-2 and round-3 adapters, serves them with vLLM behind a Cloudflare quick
+tunnel (no account), and prints `TUNNEL <url>/v1` and `KEY <key>` once, in its private log on
+Kaggle; it stops itself after 3 hours. Keep both out of the repository (`runtime/` is ignored),
+then start the API with the key in its environment and no fallback model:
+
+```powershell
+$env:UNDERSTUDY_MODEL_KEY = "<key>"
+.venv\Scripts\python.exe -m understudy.api --model understudy --model-url <url>/v1 --allow you@personal.example
+```
+
+Start n8n on its own (the settings in `start.ps1`, without its API line). The API's job log
+(`runtime/api/jobs.jsonl`) times every tool call; `site/build_inbox.py` turns chosen runs into the
+site's inbox section.
+
 ## Limits
 
 - Pending approvals live in the API's memory; restarting the API drops them.

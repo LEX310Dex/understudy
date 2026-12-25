@@ -6,7 +6,12 @@ behind rather than on what it says it did.
 **Status: milestone 5 of 6.** Training is finished. Qwen3.5-4B had four rounds of
 fine-tuning on its own judge-approved practice work, on free Kaggle GPUs. Round 3 is the final
 model, served thinking first. A static results site is in `site/`. The n8n email connector is
-in `n8n/`.
+in `n8n/`. The site's "In the inbox" section replays emails recorded end to end (Gmail,
+n8n, the API, Odoo, Telegram) with the final model, including its thinking time: an order
+question, and a credit held for a person's approval. Asked about another customer's order, the
+model leaked on two attempts and the API's record check held both replies; the live API's tools
+now refuse records the sender does not own, and the same email was then declined cleanly. Both
+recordings are on the page.
 
 | Job set | Result | Details |
 |---|---|---|

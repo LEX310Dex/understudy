@@ -359,6 +359,13 @@ table { width: 100%; border-collapse: collapse; }
 .flow-note { margin-top: 1.25rem; max-width: 56ch; }
 @media (max-width: 640px) {
   .flow-top { align-items: stretch; }
+  /* four runs: a 2 x 2 grid; the sliding thumb only moves sideways, so the checked cell fills */
+  .flow-top .runs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .flow-top .runs .thumb { display: none; }
+  .flow-top .runs button { white-space: nowrap; }
+  .flow-top .runs button:nth-of-type(n + 3) { border-top: 1px solid var(--hair-2); }
+  .flow-top .runs button:nth-of-type(odd) { border-left: 0; }
+  .flow-top .runs.has-thumb button[aria-checked="true"], .flow-top .runs button[aria-checked="true"] { background: var(--ink); color: var(--paper); }
   .st-head { grid-template-columns: 4.75rem minmax(0, 1fr); gap: .75rem; }
   .st-took { grid-column: 2; }
   .st-detail { margin-left: 0; }
@@ -374,3 +381,7 @@ table { width: 100%; border-collapse: collapse; }
 .flow-canvas .badge.mid { text-anchor: middle; }
 .st[aria-current="step"] time, .st[aria-current="step"] .st-title, .st[aria-current="step"] .st-detail { color: var(--ink-2); }
 .st[aria-current="step"] .st-title { color: var(--ink); }
+.st.bad .st-title, .st.bad[aria-current="step"] .st-title { color: var(--red); }
+.flow-canvas .call.thinking { font-style: italic; font-weight: 400; }
+.st.think .st-title { color: var(--ink-2); }
+.st.think .st-detail { font: italic 400 .875rem/1.55 var(--sans); }
