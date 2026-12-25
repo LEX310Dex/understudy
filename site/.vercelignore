@@ -1,0 +1,3 @@
+# build scripts live next to the pages; only the static site is served
+*.py
+__pycache__/
