@@ -225,17 +225,9 @@
     },
     {
       "parameters": {
-        "operation": "sendAndWait",
         "chatId": "={{ $('Read the email').item.json.telegramChat }}",
-        "message": "={{ $json.sender }} needs a {{ $json.action }} on {{ $json.reference }}: EUR {{ $json.amount }}\nReason: {{ $json.reason }}",
-        "approvalOptions": {
-          "values": {
-            "approvalType": "double",
-            "approveLabel": "Approve",
-            "disapproveLabel": "Decline"
-          }
-        },
-        "options": {
+        "text": "={{ $json.sender }} needs a {{ $json.action }} on {{ $json.reference }}: EUR {{ $json.amount }}\nReason: {{ $json.reason }}\n\nOpen one link on this laptop:\nApprove: {{ $execution.resumeUrl + ($execution.resumeUrl.includes('?') ? '&' : '?') + 'decision=approve' }}\nDecline: {{ $execution.resumeUrl + ($execution.resumeUrl.includes('?') ? '&' : '?') + 'decision=decline' }}",
+        "additionalFields": {
           "appendAttribution": false
         }
       },
@@ -254,7 +246,7 @@
         "url": "=http://127.0.0.1:8070/approvals/{{ $('One per approval').item.json.id }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ { decision: $json.data.approved ? 'approve' : 'decline' } }}",
+        "jsonBody": "={{ { decision: $json.query.decision === 'approve' ? 'approve' : 'decline' } }}",
         "options": {
           "response": {
             "response": {
@@ -268,7 +260,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1360,
+        1460,
         380
       ]
     },
@@ -351,6 +343,23 @@
         1800,
         460
       ]
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "GET",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "6a1b0000-0002-4c1a-9a00-000000000014",
+      "name": "Wait for my decision",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1250,
+        380
+      ],
+      "webhookId": "7c2d0000-0002-4c1a-9a00-000000000014"
     }
   ],
   "connections": {
@@ -437,7 +446,7 @@
       "main": [
         [
           {
-            "node": "Record the decision",
+            "node": "Wait for my decision",
             "type": "main",
             "index": 0
           }
@@ -470,6 +479,17 @@
           }
         ],
         []
+      ]
+    },
+    "Wait for my decision": {
+      "main": [
+        [
+          {
+            "node": "Record the decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },

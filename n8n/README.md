@@ -7,7 +7,7 @@ tested with. Everything listens on this machine only.
 | Workflow | What it does |
 |---|---|
 | `understudy-job.json` | Takes one email (webhook `POST /webhook/understudy-job`, or from another workflow), runs it through the API, returns the result. |
-| `understudy-inbox.json` | Polls a Gmail inbox. Replies by Gmail only when the API says `send_ok` (an allowed address and a clean record check); otherwise sends you the draft and the reason on Telegram. Credits and purchases above the limit come to Telegram as Approve / Decline; the decision goes back to the API, which carries it out, and the customer gets a follow-up email. |
+| `understudy-inbox.json` | Polls a Gmail inbox. Replies by Gmail only when the API says `send_ok` (an allowed address and a clean record check); otherwise sends you the draft and the reason on Telegram. Credits and purchases above the limit come to Telegram with an Approve and a Decline link; the decision goes back to the API, which carries it out, and the customer gets a follow-up email. |
 
 ## Start
 
@@ -34,9 +34,9 @@ only).
 3. Open *Understudy - inbox*, pick the two credentials on the Gmail and Telegram nodes, and
    publish it.
 
-The Approve / Decline buttons open a `localhost` link, so press them in Telegram on this laptop
-(desktop or web). Pressing them from a phone needs a public URL for n8n, such as a free
-Cloudflare quick tunnel set as `WEBHOOK_URL`.
+Telegram refuses `localhost` addresses on buttons, so the approval message carries two plain links
+and the workflow waits until one is opened. Open it on this laptop. Approving from a phone would
+need n8n on a public URL, which would also expose the job webhook, so it is left off.
 
 To make yourself a known customer, so the clerk can look up "your" orders, start the API with
 `--customer "Harbor Legal=you@personal.example"` (the address you send from).
