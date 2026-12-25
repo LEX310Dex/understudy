@@ -49,11 +49,19 @@ def graph(workflow: dict) -> dict:
     return {"nodes": nodes, "edges": edges}
 
 
+def _swap(address: str, known: dict[str, str]) -> str:
+    low = address.lower()
+    if low in known:
+        return known[low]
+    # the demo company's own addresses (customer@name.example) are fictional: keep them
+    return address if low.endswith(".example") else STRANGER
+
+
 def redact(value, names: dict[str, str]):
-    """Every address in every string: known ones to their stand-in, any other to a stranger's."""
+    """Real addresses in every string: known ones to their stand-in, any other to a stranger's."""
     known = {k.lower(): v for k, v in names.items()}
     if isinstance(value, str):
-        return EMAIL.sub(lambda m: known.get(m.group(0).lower(), STRANGER), value)
+        return EMAIL.sub(lambda m: _swap(m.group(0), known), value)
     if isinstance(value, list):
         return [redact(v, names) for v in value]
     if isinstance(value, dict):
@@ -196,7 +204,8 @@ def build(folder: Path, workflow_path: Path = WORKFLOW) -> dict:
                 path.append(step["node"])
         runs.append({"key": chosen["key"], "label": chosen["label"], "date": _iso(t0),
                      "model": api.get("model", ""), "outcome": api.get("outcome", ""),
-                     "path": path, "steps": steps, "attempts": chosen.get("attempts", 1)})
+                     "path": path, "steps": steps, "attempts": chosen.get("attempts", 1),
+                     "note": chosen.get("note", "")})
     sample = folder.resolve() != RUNTIME.resolve()
     return redact({"graph": graph(workflow), "runs": runs, "sample": sample}, names)
 

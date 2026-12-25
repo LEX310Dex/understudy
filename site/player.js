@@ -272,10 +272,8 @@
   document.addEventListener("visibilitychange", () => { if (document.hidden && state.playing) pause(); });
 
   const note = $("[data-attempts]");
-  const retried = D.runs.filter((r) => (r.attempts || 1) > 1);
-  if (note && retried.length) {
-    note.textContent = " " + retried.map((r) => `${r.label}: recorded on attempt ${r.attempts}.`).join(" ");
-  }
+  const notes = D.runs.filter((r) => r.note).map((r) => `${r.label}: ${r.note}`);
+  if (note && notes.length) note.textContent = " " + notes.join(" ");
 
   draw(); fillList(); go(0, true);
   let rt;

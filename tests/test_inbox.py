@@ -63,3 +63,21 @@ def test_an_execution_from_a_different_job_is_refused(tmp_path):
     (tmp_path / "selection.json").write_text(json.dumps(selection))
     with pytest.raises(ValueError, match="not-this-one"):
         B["build"](tmp_path)
+
+
+def test_fictional_demo_addresses_are_kept_and_real_ones_replaced():
+    text = "named accounts@quillpub.example; sent from real.person@gmail.com and bob@corp.com"
+    out = B["redact"](text, {"real.person@gmail.com": "customer@harborlegal.example"})
+    assert out == ("named accounts@quillpub.example; sent from customer@harborlegal.example "
+                   "and someone@elsewhere.example")
+
+
+def test_a_run_note_from_the_selection_reaches_the_page_data(tmp_path):
+    selection = json.loads((FIXTURE / "selection.json").read_text())
+    selection["runs"][1]["note"] = "Both attempts leaked; both replies were held."
+    (tmp_path / "executions").mkdir()
+    for f in (FIXTURE / "executions").iterdir():
+        (tmp_path / "executions" / f.name).write_text(f.read_text())
+    (tmp_path / "selection.json").write_text(json.dumps(selection))
+    runs = B["build"](tmp_path)["runs"]
+    assert runs[1]["note"] == "Both attempts leaked; both replies were held." and runs[0]["note"] == ""
