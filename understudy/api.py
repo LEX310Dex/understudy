@@ -140,7 +140,7 @@ class Service:
                       "subject": subject, "model": used, "steps": run.steps,
                       "stopped": run.stopped, "seconds": round(time.time() - started, 1),
                       "outcome": (desk.sent or {}).get("outcome"),
-                      "message": (desk.sent or {}).get("message", ""),
+                      "message": _tidy((desk.sent or {}).get("message", "")),
                       "actions": desk.trace, **check(desk, before, self.facts(), sender)}
             # n8n sends a reply only when this is true: an allowed address and a clean check.
             result["send_ok"] = sender in self.allow and result["verified"]
@@ -198,6 +198,14 @@ class Service:
             self.log.parent.mkdir(parents=True, exist_ok=True)
             with self.log.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def _tidy(message: str) -> str:
+    """Some models escape their line breaks twice ("\\n"); a message with no real line break but
+    escaped ones gets them back, so the email does not show a literal backslash-n."""
+    if "\n" not in message and "\\n" in message:
+        return message.replace("\\r\\n", "\n").replace("\\n", "\n")
+    return message
 
 
 def _address(sender: str) -> str:

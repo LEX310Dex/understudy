@@ -44,7 +44,7 @@
             {
               "id": "a2",
               "name": "subject",
-              "value": "={{ ($json.headers ? $json.body : $json).subject }}",
+              "value": "={{ ($json.headers ? $json.body : $json).subject || '(no subject)' }}",
               "type": "string"
             },
             {

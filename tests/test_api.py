@@ -145,4 +145,16 @@ def test_no_reference_solution_is_flagged_as_a_disclosure():
     for task in build_tasks():
         api, _ = service(Script(task.solution))
         result = api.job(task.sender, task.subject, task.body)
-        assert not any("records of" in p for p in result["problems"]), (task.situation, result["problems"])
+        assert not any("records of" in p for p in result["problems"]), (task.id, result["problems"])
+
+
+def test_line_breaks_the_model_escaped_twice_are_restored():
+    steps = [("reply", {"outcome": "answered", "message": "Hello,\\n\\nIt ships Friday.\\nBest"})]
+    api, _ = service(Script(steps))
+    assert api.job("ann@example.com", "", "When?")["message"] == "Hello,\n\nIt ships Friday.\nBest"
+
+
+def test_a_real_backslash_n_next_to_real_line_breaks_is_left_alone():
+    text = "Hello,\nThe path is C:\\new\\files."
+    api, _ = service(Script([("reply", {"outcome": "answered", "message": text})]))
+    assert api.job("ann@example.com", "", "Where?")["message"] == text
