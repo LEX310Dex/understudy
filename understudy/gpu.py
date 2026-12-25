@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import time
 import urllib.request
@@ -33,8 +34,11 @@ def install_unsloth() -> None:
           f"uv pip install -q --python {TRAIN_ENV} unsloth")
 
 
-def serve(model: str, parallel: int) -> list[str]:
-    """One vLLM server per GPU, each answering as model name "local". Returns their URLs."""
+def serve(model: str, parallel: int, api_key: str = "") -> list[str]:
+    """One vLLM server per GPU, each answering as model name "local". Returns their URLs.
+
+    With api_key, every request but /health must carry it (for a server reached over a tunnel).
+    """
     servers = []
     for gpu in range(GPUS):
         port, log = 8000 + gpu, open(OUT / f"server-{gpu}.log", "w")
@@ -43,7 +47,7 @@ def serve(model: str, parallel: int) -> list[str]:
              "--served-model-name", "local", "--dtype", "float16", "--max-model-len", "16384",
              "--gpu-memory-utilization", "0.9", "--max-num-seqs", str(parallel),
              "--enable-auto-tool-choice", "--tool-call-parser", "qwen3_coder",
-             "--reasoning-parser", "qwen3"],
+             "--reasoning-parser", "qwen3"] + (["--api-key", api_key] if api_key else []),
             env={**os.environ, "CUDA_VISIBLE_DEVICES": str(gpu)}, stdout=log, stderr=log)
         servers.append((process, port, gpu))
     deadline = time.time() + 1500
@@ -58,6 +62,12 @@ def serve(model: str, parallel: int) -> list[str]:
                     raise SystemExit("the model server did not start")
                 time.sleep(5)
     return [f"http://127.0.0.1:{port}/v1" for _, port, _ in servers]
+
+
+def tunnel_url(log: str) -> str | None:
+    """The public address a cloudflared quick tunnel prints, or None if it has not yet."""
+    match = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", log)
+    return match.group(0) if match else None
 
 
 def find_adapter(tag: str) -> Path:
