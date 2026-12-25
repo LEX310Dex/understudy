@@ -1,0 +1,23 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "bounce-easing",
+        "value": "cubic-bezier(.3, 1.6, .5, 1)",
+        "createdAt": "2026-12-25T12:37:10.557Z",
+        "reason": "Overshoot is the literal motion of a rubber stamp landing; used only for the verdict stamp and the inbox dot"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "site/index.html"
+        ],
+        "createdAt": "2026-12-25T12:37:11.409Z",
+        "reason": "Static scan reads the clamp() title as 16px; rendered it is 37-70px and the rendered scan (1440 and 390 wide) passes. Section labels are deliberately small margin labels in an approved Swiss layout."
+      }
+    ]
+  }
+}
