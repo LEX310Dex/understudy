@@ -1,6 +1,7 @@
 """The local API n8n calls: jobs, consistency checks, approvals and the HTTP layer."""
 
 import json
+import re
 import threading
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -9,6 +10,7 @@ from understudy import company as co
 from understudy.agent import ModelUnavailable
 from understudy.api import Service, _address, handler
 from understudy.sim import SimOffice
+from understudy.tools import Desk
 from understudy.tasks import build_tasks
 
 
@@ -158,3 +160,32 @@ def test_a_real_backslash_n_next_to_real_line_breaks_is_left_alone():
     text = "Hello,\nThe path is C:\\new\\files."
     api, _ = service(Script([("reply", {"outcome": "answered", "message": text})]))
     assert api.job("ann@example.com", "", "Where?")["message"] == text
+
+
+ISO = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"
+
+
+def test_job_log_has_start_time_and_ordered_call_times():
+    task, steps = solution(lambda t: len(t.solution) >= 2 and t.solution[-1][0] == "reply")
+    api, _ = service(Script(steps))
+    result = api.job(task.sender, task.subject, task.body)
+    assert re.fullmatch(ISO, result["started"])
+    times = [a["t"] for a in result["actions"]]
+    assert len(times) == len(steps)
+    assert times == sorted(times) and all(isinstance(t, float) for t in times)
+    assert result["check_t"] >= times[-1]
+
+
+def test_a_desk_without_a_clock_keeps_the_old_trace_format():
+    desk = Desk(SimOffice(co.CORE))
+    desk.call("read_policy", {"topic": "credits"})
+    assert set(desk.trace[0]) == {"tool", "args", "result"}
+
+
+def test_a_decision_records_when_it_was_made():
+    task, steps = solution(lambda t: any(s[0] == "request_approval" for s in t.solution))
+    api, _ = service(Script(steps))
+    first, second = (api.job(task.sender, task.subject, task.body)["approvals"][0]
+                     for _ in range(2))
+    assert re.fullmatch(ISO, api.decide(first["id"], "approve")["at"])
+    assert re.fullmatch(ISO, api.decide(second["id"], "decline")["at"])

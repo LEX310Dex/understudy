@@ -81,6 +81,7 @@ class Desk:
         self.approvals: list[dict] = []
         self.sent: dict | None = None
         self.trace: list[dict] = []
+        self.clock = None  # set by the API to time each call; None keeps the trace as it was
 
     def call(self, name: str, args: dict | None = None) -> dict:
         """Run one tool. Every problem comes back as {"error": ...} so a run never crashes."""
@@ -97,7 +98,10 @@ class Desk:
             result = {"error": f"wrong arguments for {name}: {sorted(args)}"}
         except OfficeError as error:
             result = {"error": f"Odoo refused: {error}"}
-        self.trace.append({"tool": name, "args": args, "result": result})
+        entry = {"tool": name, "args": args, "result": result}
+        if self.clock:
+            entry["t"] = round(float(self.clock()), 3)
+        self.trace.append(entry)
         return result
 
     # Reading

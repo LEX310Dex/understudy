@@ -33,6 +33,7 @@ import threading
 import time
 import uuid
 from collections import Counter
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable
@@ -124,8 +125,10 @@ class Service:
         sender = _address(sender)
         with self.lock:
             used, desk, before, started, problem = None, None, None, time.time(), ""
+            begun, t0 = _now(), time.monotonic()
             for model in self.models:
                 before, desk = self.facts(), Desk(self.office())
+                desk.clock = lambda: time.monotonic() - t0
                 try:
                     run = run_job(model, desk, sender, subject or "(no subject)", body)
                     used = model.name
@@ -136,12 +139,14 @@ class Service:
                         break  # it changed records before failing; do not run a second time
             if used is None:
                 return {"error": f"no model could handle the job: {problem}"}
-            result = {"id": uuid.uuid4().hex[:12], "source": source, "sender": sender,
+            result = {"id": uuid.uuid4().hex[:12], "started": begun, "source": source,
+                      "sender": sender,
                       "subject": subject, "model": used, "steps": run.steps,
                       "stopped": run.stopped, "seconds": round(time.time() - started, 1),
                       "outcome": (desk.sent or {}).get("outcome"),
                       "message": _tidy((desk.sent or {}).get("message", "")),
                       "actions": desk.trace, **check(desk, before, self.facts(), sender)}
+            result["check_t"] = round(time.monotonic() - t0, 3)
             # n8n sends a reply only when this is true: an allowed address and a clean check.
             result["send_ok"] = sender in self.allow and result["verified"]
             result["approvals"] = []
@@ -164,7 +169,7 @@ class Service:
                 return {"error": "decision must be approve or decline"}
             if decision == "decline":
                 request["status"] = "declined"
-                return {"id": key, "status": "declined", "done": None}
+                return {"id": key, "status": "declined", "done": None, "at": _now()}
             office, before = self.office(), self.facts()
             try:
                 done = self._carry_out(office, request)
@@ -172,7 +177,7 @@ class Service:
                 return {"id": key, "status": "pending", "error": f"Odoo refused: {error}"}
             request["status"] = "approved"
             after = self.facts()
-            result = {"id": key, "status": "approved", "done": done,
+            result = {"id": key, "status": "approved", "done": done, "at": _now(),
                       "added": sorted((after - before).elements())}
             self._write({"approval": key, **result})
             return result
@@ -198,6 +203,11 @@ class Service:
             self.log.parent.mkdir(parents=True, exist_ok=True)
             with self.log.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def _now() -> str:
+    """UTC time to the second, as in 2026-12-26T14:02:07Z."""
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _tidy(message: str) -> str:
@@ -284,6 +294,7 @@ def main() -> None:
             if not options.model_url:
                 raise SystemExit("--model understudy needs --model-url")
             return ChatModel("understudy (Qwen3.5-4B, trained)", options.model_url, "local",
+                             api_key=os.environ.get("UNDERSTUDY_MODEL_KEY", ""),
                              requests_per_minute=1e9, max_wait=30,
                              # Thinking first: the final model (round 3) meets the bar only in
                              # this mode (docs/training-round-4.txt).
