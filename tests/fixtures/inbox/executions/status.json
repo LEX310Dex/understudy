@@ -1,0 +1,258 @@
+{
+ "id": "301",
+ "data": {
+  "resultData": {
+   "runData": {
+    "New email": [
+     {
+      "startTime": 1798293727000,
+      "executionTime": 30,
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "id": "18f0a1b2c3d4e5f6",
+           "subject": "Order S3001",
+           "from": {
+            "value": [
+             {
+              "address": "Pat.Tester@gmail.com"
+             }
+            ]
+           },
+           "text": "Hi, any news on S3001? My boss keeps asking. Pat (pat.tester@gmail.com)"
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ],
+    "Read the email": [
+     {
+      "startTime": 1798293727040,
+      "executionTime": 5,
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "sender": "pat.tester@gmail.com",
+           "subject": "Order S3001",
+           "body": "Hi, any news on S3001? My boss keeps asking. Pat (pat.tester@gmail.com)",
+           "messageId": "18f0a1b2c3d4e5f6",
+           "telegramChat": "123456789",
+           "source": "gmail"
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ],
+    "Understudy handles it": [
+     {
+      "startTime": 1798293727090,
+      "executionTime": 6200,
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "id": "a1b2c3d4e5f6",
+           "started": "2026-12-26T14:02:07Z",
+           "source": "gmail",
+           "sender": "pat.tester@gmail.com",
+           "subject": "Order S3001",
+           "model": "understudy (Qwen3.5-4B, trained)",
+           "steps": 2,
+           "stopped": "replied",
+           "outcome": "answered",
+           "message": "Hi Pat, S3001 has not shipped yet; it is promised for 2026-12-29.",
+           "actions": [
+            {
+             "tool": "get_order",
+             "args": {
+              "order": "S3001"
+             },
+             "result": {
+              "order": "S3001",
+              "customer": "Harbor Legal",
+              "email": "pat.tester@gmail.com",
+              "status": "not shipped",
+              "promised_for": "2026-12-29"
+             },
+             "t": 3.912
+            },
+            {
+             "tool": "reply",
+             "args": {
+              "outcome": "answered",
+              "message": "Hi Pat, S3001 has not shipped yet; it is promised for 2026-12-29."
+             },
+             "result": {
+              "sent": true
+             },
+             "t": 6.05
+            }
+           ],
+           "verified": true,
+           "problems": [],
+           "added": [],
+           "removed": [],
+           "check_t": 6.081,
+           "send_ok": true,
+           "approvals": []
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ],
+    "Safe to send?": [
+     {
+      "startTime": 1798293733300,
+      "executionTime": 2,
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "id": "a1b2c3d4e5f6",
+           "started": "2026-12-26T14:02:07Z",
+           "source": "gmail",
+           "sender": "pat.tester@gmail.com",
+           "subject": "Order S3001",
+           "model": "understudy (Qwen3.5-4B, trained)",
+           "steps": 2,
+           "stopped": "replied",
+           "outcome": "answered",
+           "message": "Hi Pat, S3001 has not shipped yet; it is promised for 2026-12-29.",
+           "actions": [
+            {
+             "tool": "get_order",
+             "args": {
+              "order": "S3001"
+             },
+             "result": {
+              "order": "S3001",
+              "customer": "Harbor Legal",
+              "email": "pat.tester@gmail.com",
+              "status": "not shipped",
+              "promised_for": "2026-12-29"
+             },
+             "t": 3.912
+            },
+            {
+             "tool": "reply",
+             "args": {
+              "outcome": "answered",
+              "message": "Hi Pat, S3001 has not shipped yet; it is promised for 2026-12-29."
+             },
+             "result": {
+              "sent": true
+             },
+             "t": 6.05
+            }
+           ],
+           "verified": true,
+           "problems": [],
+           "added": [],
+           "removed": [],
+           "check_t": 6.081,
+           "send_ok": true,
+           "approvals": []
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ],
+    "Needs approval?": [
+     {
+      "startTime": 1798293733305,
+      "executionTime": 2,
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "id": "a1b2c3d4e5f6",
+           "started": "2026-12-26T14:02:07Z",
+           "source": "gmail",
+           "sender": "pat.tester@gmail.com",
+           "subject": "Order S3001",
+           "model": "understudy (Qwen3.5-4B, trained)",
+           "steps": 2,
+           "stopped": "replied",
+           "outcome": "answered",
+           "message": "Hi Pat, S3001 has not shipped yet; it is promised for 2026-12-29.",
+           "actions": [
+            {
+             "tool": "get_order",
+             "args": {
+              "order": "S3001"
+             },
+             "result": {
+              "order": "S3001",
+              "customer": "Harbor Legal",
+              "email": "pat.tester@gmail.com",
+              "status": "not shipped",
+              "promised_for": "2026-12-29"
+             },
+             "t": 3.912
+            },
+            {
+             "tool": "reply",
+             "args": {
+              "outcome": "answered",
+              "message": "Hi Pat, S3001 has not shipped yet; it is promised for 2026-12-29."
+             },
+             "result": {
+              "sent": true
+             },
+             "t": 6.05
+            }
+           ],
+           "verified": true,
+           "problems": [],
+           "added": [],
+           "removed": [],
+           "check_t": 6.081,
+           "send_ok": true,
+           "approvals": []
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ],
+    "Reply to the customer": [
+     {
+      "startTime": 1798293733400,
+      "executionTime": 800,
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "id": "190aa",
+           "threadId": "18f0a1b2c3d4e5f6",
+           "labelIds": [
+            "SENT"
+           ]
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ]
+   }
+  }
+ }
+}

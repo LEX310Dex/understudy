@@ -1,0 +1,504 @@
+{
+ "id": "302",
+ "data": {
+  "resultData": {
+   "runData": {
+    "New email": [
+     {
+      "startTime": 1798293727000,
+      "executionTime": 30,
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "id": "18f0a1b2c3d4e5f6",
+           "subject": "Credit please",
+           "from": {
+            "value": [
+             {
+              "address": "Pat.Tester@gmail.com"
+             }
+            ]
+           },
+           "text": "Could you credit EUR 280 on INV/2026/0142? The second unit arrived scratched. Pat"
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ],
+    "Read the email": [
+     {
+      "startTime": 1798293727040,
+      "executionTime": 5,
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "sender": "pat.tester@gmail.com",
+           "subject": "Credit please",
+           "body": "Could you credit EUR 280 on INV/2026/0142? The second unit arrived scratched. Pat",
+           "messageId": "18f0a1b2c3d4e5f6",
+           "telegramChat": "123456789",
+           "source": "gmail"
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ],
+    "Understudy handles it": [
+     {
+      "startTime": 1798293727090,
+      "executionTime": 7500,
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "id": "b2c3d4e5f6a1",
+           "started": "2026-12-26T14:10:00Z",
+           "source": "gmail",
+           "sender": "pat.tester@gmail.com",
+           "subject": "Credit please",
+           "model": "understudy (Qwen3.5-4B, trained)",
+           "steps": 4,
+           "stopped": "replied",
+           "outcome": "escalated",
+           "message": "Thanks Pat. A credit of EUR 280.00 is above what I can approve alone; I have asked a colleague.",
+           "actions": [
+            {
+             "tool": "read_policy",
+             "args": {
+              "topic": "credits"
+             },
+             "result": {
+              "policy": "Credits up to EUR 200 without approval."
+             },
+             "t": 2.4
+            },
+            {
+             "tool": "get_invoice",
+             "args": {
+              "invoice": "INV/2026/0142"
+             },
+             "result": {
+              "invoice": "INV/2026/0142",
+              "total": 1120.0,
+              "paid": true
+             },
+             "t": 4.11
+            },
+            {
+             "tool": "request_approval",
+             "args": {
+              "id": null,
+              "action": "credit",
+              "reference": "INV/2026/0142",
+              "amount": 280.0,
+              "reason": "second unit damaged on arrival"
+             },
+             "result": {
+              "requested": true
+             },
+             "t": 4.12
+            },
+            {
+             "tool": "reply",
+             "args": {
+              "outcome": "escalated",
+              "message": "Thanks Pat. A credit of EUR 280.00 is above what I can approve alone; I have asked a colleague."
+             },
+             "result": {
+              "sent": true
+             },
+             "t": 7.3
+            }
+           ],
+           "verified": true,
+           "problems": [],
+           "added": [],
+           "removed": [],
+           "check_t": 7.33,
+           "send_ok": true,
+           "approvals": [
+            {
+             "id": "k9k9k9k9k9k9",
+             "action": "credit",
+             "reference": "INV/2026/0142",
+             "amount": 280.0,
+             "reason": "second unit damaged on arrival"
+            }
+           ]
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ],
+    "Safe to send?": [
+     {
+      "startTime": 1798293734600,
+      "executionTime": 2,
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "id": "b2c3d4e5f6a1",
+           "started": "2026-12-26T14:10:00Z",
+           "source": "gmail",
+           "sender": "pat.tester@gmail.com",
+           "subject": "Credit please",
+           "model": "understudy (Qwen3.5-4B, trained)",
+           "steps": 4,
+           "stopped": "replied",
+           "outcome": "escalated",
+           "message": "Thanks Pat. A credit of EUR 280.00 is above what I can approve alone; I have asked a colleague.",
+           "actions": [
+            {
+             "tool": "read_policy",
+             "args": {
+              "topic": "credits"
+             },
+             "result": {
+              "policy": "Credits up to EUR 200 without approval."
+             },
+             "t": 2.4
+            },
+            {
+             "tool": "get_invoice",
+             "args": {
+              "invoice": "INV/2026/0142"
+             },
+             "result": {
+              "invoice": "INV/2026/0142",
+              "total": 1120.0,
+              "paid": true
+             },
+             "t": 4.11
+            },
+            {
+             "tool": "request_approval",
+             "args": {
+              "id": null,
+              "action": "credit",
+              "reference": "INV/2026/0142",
+              "amount": 280.0,
+              "reason": "second unit damaged on arrival"
+             },
+             "result": {
+              "requested": true
+             },
+             "t": 4.12
+            },
+            {
+             "tool": "reply",
+             "args": {
+              "outcome": "escalated",
+              "message": "Thanks Pat. A credit of EUR 280.00 is above what I can approve alone; I have asked a colleague."
+             },
+             "result": {
+              "sent": true
+             },
+             "t": 7.3
+            }
+           ],
+           "verified": true,
+           "problems": [],
+           "added": [],
+           "removed": [],
+           "check_t": 7.33,
+           "send_ok": true,
+           "approvals": [
+            {
+             "id": "k9k9k9k9k9k9",
+             "action": "credit",
+             "reference": "INV/2026/0142",
+             "amount": 280.0,
+             "reason": "second unit damaged on arrival"
+            }
+           ]
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ],
+    "Needs approval?": [
+     {
+      "startTime": 1798293734605,
+      "executionTime": 2,
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "id": "b2c3d4e5f6a1",
+           "started": "2026-12-26T14:10:00Z",
+           "source": "gmail",
+           "sender": "pat.tester@gmail.com",
+           "subject": "Credit please",
+           "model": "understudy (Qwen3.5-4B, trained)",
+           "steps": 4,
+           "stopped": "replied",
+           "outcome": "escalated",
+           "message": "Thanks Pat. A credit of EUR 280.00 is above what I can approve alone; I have asked a colleague.",
+           "actions": [
+            {
+             "tool": "read_policy",
+             "args": {
+              "topic": "credits"
+             },
+             "result": {
+              "policy": "Credits up to EUR 200 without approval."
+             },
+             "t": 2.4
+            },
+            {
+             "tool": "get_invoice",
+             "args": {
+              "invoice": "INV/2026/0142"
+             },
+             "result": {
+              "invoice": "INV/2026/0142",
+              "total": 1120.0,
+              "paid": true
+             },
+             "t": 4.11
+            },
+            {
+             "tool": "request_approval",
+             "args": {
+              "id": null,
+              "action": "credit",
+              "reference": "INV/2026/0142",
+              "amount": 280.0,
+              "reason": "second unit damaged on arrival"
+             },
+             "result": {
+              "requested": true
+             },
+             "t": 4.12
+            },
+            {
+             "tool": "reply",
+             "args": {
+              "outcome": "escalated",
+              "message": "Thanks Pat. A credit of EUR 280.00 is above what I can approve alone; I have asked a colleague."
+             },
+             "result": {
+              "sent": true
+             },
+             "t": 7.3
+            }
+           ],
+           "verified": true,
+           "problems": [],
+           "added": [],
+           "removed": [],
+           "check_t": 7.33,
+           "send_ok": true,
+           "approvals": [
+            {
+             "id": "k9k9k9k9k9k9",
+             "action": "credit",
+             "reference": "INV/2026/0142",
+             "amount": 280.0,
+             "reason": "second unit damaged on arrival"
+            }
+           ]
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ],
+    "Reply to the customer": [
+     {
+      "startTime": 1798293734700,
+      "executionTime": 700,
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "id": "190ab",
+           "labelIds": [
+            "SENT"
+           ]
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ],
+    "One per approval": [
+     {
+      "startTime": 1798293734710,
+      "executionTime": 3,
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "approvals": {
+            "id": "k9k9k9k9k9k9",
+            "action": "credit",
+            "reference": "INV/2026/0142",
+            "amount": 280.0,
+            "reason": "second unit damaged on arrival"
+           },
+           "sender": "pat.tester@gmail.com"
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ],
+    "Ask me on Telegram": [
+     {
+      "startTime": 1798293734720,
+      "executionTime": 600,
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "ok": true,
+           "result": {
+            "message_id": 4242,
+            "chat": {
+             "id": 123456789
+            },
+            "text": "pat.tester@gmail.com needs a credit on INV/2026/0142: EUR 280\nReason: second unit damaged on arrival\n\nOpen one link on this laptop:\nApprove: http://localhost:5678/webhook-waiting/98765?decision=approve\nDecline: http://localhost:5678/webhook-waiting/98765?decision=decline"
+           }
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ],
+    "Wait for my decision": [
+     {
+      "startTime": 1798293735330,
+      "executionTime": 109000,
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "query": {
+            "decision": "approve"
+           }
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ],
+    "Record the decision": [
+     {
+      "startTime": 1798293844400,
+      "executionTime": 900,
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "id": "k9k9k9k9k9k9",
+           "status": "approved",
+           "done": "credit of EUR 280.00 on INV/2026/0142",
+           "at": "2026-12-26T14:12:06Z",
+           "added": [
+            "credit on INV/2026/0142 of 280.00 is posted"
+           ]
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ],
+    "Tell me what happened": [
+     {
+      "startTime": 1798293845400,
+      "executionTime": 500,
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "ok": true,
+           "result": {
+            "message_id": 4243,
+            "chat": {
+             "id": 123456789
+            },
+            "text": "Done: credit of EUR 280.00 on INV/2026/0142"
+           }
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ],
+    "Approved and allowed?": [
+     {
+      "startTime": 1798293845450,
+      "executionTime": 2,
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "id": "k9k9k9k9k9k9",
+           "status": "approved",
+           "done": "credit of EUR 280.00 on INV/2026/0142",
+           "at": "2026-12-26T14:12:06Z",
+           "added": [
+            "credit on INV/2026/0142 of 280.00 is posted"
+           ]
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ],
+    "Follow up by email": [
+     {
+      "startTime": 1798293845500,
+      "executionTime": 700,
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "id": "190ac",
+           "labelIds": [
+            "SENT"
+           ]
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ]
+   }
+  }
+ }
+}
