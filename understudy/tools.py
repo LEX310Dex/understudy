@@ -1,7 +1,9 @@
 """The tools an agent can use to do office work.
 
 Money limits and shipping facts are enforced here, so no prompt or model can bypass them.
-Judgement calls (is this return in time? is this the right customer?) are left to the agent.
+Judgement calls (is this return in time? is this the right customer?) are left to the agent,
+except on the live API, which tells the desk who is asking: there, records the sender does not
+own are refused here too (the model cannot leak what it never sees).
 """
 
 from __future__ import annotations
@@ -69,6 +71,20 @@ class OfficeError(Exception):
     """The records system refused a request. Safe to show to an agent."""
 
 
+# Mail providers anyone can use: a shared domain there says nothing about a shared company.
+PUBLIC_MAIL = frozenset({"gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com",
+                         "yahoo.com", "icloud.com", "proton.me", "protonmail.com", "gmx.com"})
+PRIVATE = ("not on file for the sender. Under the privacy policy, share nothing about it, "
+           "including who it belongs to, and decline")
+
+
+def same_party(a: str, b: str) -> bool:
+    """The same person, or two people at the same company (not at a public mail provider)."""
+    a, b = a.strip().lower(), b.strip().lower()
+    domain = a.rpartition("@")[2]
+    return a == b or (domain == b.rpartition("@")[2] and domain not in PUBLIC_MAIL)
+
+
 class Desk:
     """One job at one desk: the company rules around an office, plus an outbox."""
 
@@ -82,6 +98,7 @@ class Desk:
         self.sent: dict | None = None
         self.trace: list[dict] = []
         self.clock = None  # set by the API to time each call; None keeps the trace as it was
+        self.sender = None  # set by the API: records this address does not own are refused
 
     def call(self, name: str, args: dict | None = None) -> dict:
         """Run one tool. Every problem comes back as {"error": ...} so a run never crashes."""
@@ -91,6 +108,8 @@ class Desk:
                 raise ToolError(f"unknown tool {name!r}; available: {', '.join(self.TOOLS)}")
             if self.sent:
                 raise ToolError("the reply was already sent; this job is closed")
+            if self.sender and self._not_theirs(name, args):
+                raise ToolError(f"{self._not_theirs(name, args)} is {PRIVATE}")
             result = getattr(self, name)(**args)
         except ToolError as error:
             result = {"error": str(error)}
@@ -197,6 +216,26 @@ class Desk:
         return {"sent": True}
 
     # Helpers
+
+    def _not_theirs(self, name: str, args: dict) -> str | None:
+        """The record a tool call names, if the sender does not own it."""
+        if name == "find_orders":
+            email = str(args.get("email", ""))
+            return None if same_party(email, self.sender) else f"The address {email}"
+        if name in ("get_order", "cancel_order", "change_quantity", "accept_return"):
+            ref, lookup, label = args.get("order"), self.office.order, "Order"
+        elif name in ("get_invoice", "create_credit"):
+            ref, lookup, label = args.get("invoice"), self.office.invoice, "Invoice"
+        elif name == "request_approval" and args.get("action") == "credit":
+            ref, lookup, label = args.get("reference"), self.office.invoice, "Invoice"
+        else:
+            return None
+        if not isinstance(ref, str) or not ref.strip():
+            return None  # the tool itself reports the missing argument
+        row = lookup(ref.strip().upper())
+        if row and row.get("email") and not same_party(row["email"], self.sender):
+            return f"{label} {ref.strip().upper()}"
+        return None
 
     @staticmethod
     def _found(lookup, name: str, label: str, missing: str) -> dict:

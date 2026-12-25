@@ -129,6 +129,7 @@ class Service:
             for model in self.models:
                 before, desk = self.facts(), Desk(self.office())
                 desk.clock = lambda: time.monotonic() - t0
+                desk.sender = sender  # tools refuse records this address does not own
                 try:
                     run = run_job(model, desk, sender, subject or "(no subject)", body)
                     used = model.name
@@ -147,6 +148,7 @@ class Service:
                       "message": _tidy((desk.sent or {}).get("message", "")),
                       "actions": desk.trace, **check(desk, before, self.facts(), sender)}
             result["check_t"] = round(time.monotonic() - t0, 3)
+            result["thinking"] = _thinking(run.messages)
             # n8n sends a reply only when this is true: an allowed address and a clean check.
             result["send_ok"] = sender in self.allow and result["verified"]
             result["approvals"] = []
@@ -203,6 +205,19 @@ class Service:
             self.log.parent.mkdir(parents=True, exist_ok=True)
             with self.log.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def _thinking(messages: list[dict]) -> list[dict]:
+    """What the model reasoned before each turn's tool calls (vLLM's reasoning parser output)."""
+    found = []
+    for m in messages:
+        if m.get("role") != "assistant":
+            continue
+        text = m.get("reasoning_content") or m.get("reasoning") or ""
+        if isinstance(text, str) and text.strip():
+            tools = [c.get("function", {}).get("name", "") for c in m.get("tool_calls") or []]
+            found.append({"tools": tools, "text": text.strip()[:4000]})
+    return found
 
 
 def _now() -> str:
