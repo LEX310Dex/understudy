@@ -1,0 +1,169 @@
+{
+  "name": "Understudy - job",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "understudy-job",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "4f0c0a40-0001-4c1a-9a00-000000000001",
+      "name": "Job arrives",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "5d1e2c7a-1f0b-4a51-9a7e-2b3c4d5e6f01"
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "4f0c0a40-0001-4c1a-9a00-000000000002",
+      "name": "Called by another workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "sender",
+              "value": "={{ ($json.headers ? $json.body : $json).sender }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "subject",
+              "value": "={{ ($json.headers ? $json.body : $json).subject }}",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "body",
+              "value": "={{ ($json.headers ? $json.body : $json).body }}",
+              "type": "string"
+            },
+            {
+              "id": "a4",
+              "name": "source",
+              "value": "={{ $json.headers ? ($json.body.source || 'webhook') : ($json.source || 'workflow') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4f0c0a40-0001-4c1a-9a00-000000000003",
+      "name": "Shape the job",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8070/jobs",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { sender: $json.sender, subject: $json.subject, body: $json.body, source: $json.source } }}",
+        "options": {
+          "timeout": 600000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "4f0c0a40-0001-4c1a-9a00-000000000004",
+      "name": "Understudy handles it",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        100
+      ],
+      "notes": "The trained agent, the money limits and the record check all run in the local Python API."
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "4f0c0a40-0001-4c1a-9a00-000000000005",
+      "name": "Answer the caller",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Job arrives": {
+      "main": [
+        [
+          {
+            "node": "Shape the job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Called by another workflow": {
+      "main": [
+        [
+          {
+            "node": "Shape the job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape the job": {
+      "main": [
+        [
+          {
+            "node": "Understudy handles it",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Understudy handles it": {
+      "main": [
+        [
+          {
+            "node": "Answer the caller",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "active": false,
+  "id": "understudyJob001"
+}

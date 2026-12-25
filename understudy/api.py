@@ -17,7 +17,10 @@ never mix with another's.
 The check on a live job is a consistency check, not the full judge: a real email has no expected
 answer, so the API verifies that what the agent says matches what Odoo shows (a "resolved" reply
 must come with a change or an approval request, an "answered" or "declined" one with no change,
-an "escalated" one with an approval request, and no failed write is passed over).
+an "escalated" one with an approval request, and no failed write is passed over). It also
+refuses to pass a reply about records that belong to another customer: if the agent read records
+owned by an address outside the sender's domain, only a decline that names neither the owner nor
+their address may go out.
 """
 
 from __future__ import annotations
@@ -42,8 +45,43 @@ WRITES = frozenset({"cancel_order", "change_quantity", "create_credit", "accept_
 DEMO_DB = "understudy_demo"
 
 
-def check(desk: Desk, before: Counter, after: Counter) -> dict:
-    """Does what the agent says match what the records show?"""
+def _owners(value) -> dict[str, str]:
+    """Every {customer, email} pair inside a tool result: email -> customer name."""
+    found = {}
+    if isinstance(value, dict):
+        if isinstance(value.get("email"), str):
+            found[value["email"].lower()] = str(value.get("customer") or value.get("name") or "")
+        for item in value.values():
+            found.update(_owners(item))
+    elif isinstance(value, list):
+        for item in value:
+            found.update(_owners(item))
+    return found
+
+
+def _domain(address: str) -> str:
+    return address.rpartition("@")[2].lower()
+
+
+def disclosure(desk: Desk, sender: str) -> list[str]:
+    """Problems if the reply may show another customer's records to the sender."""
+    owners = {}
+    for step in desk.trace:
+        if step["tool"] != "reply":
+            owners.update(_owners(step["result"]))
+    foreign = {e: n for e, n in owners.items() if _domain(e) != _domain(sender)}
+    if not foreign or desk.sent is None:
+        return []
+    message = desk.sent.get("message", "").lower()
+    named = [n or e for e, n in foreign.items() if e in message or (n and n.lower() in message)]
+    if desk.sent.get("outcome") == "declined" and not named:
+        return []
+    who = ", ".join(sorted(n or e for e, n in foreign.items()))
+    return [f"the reply may show the records of {who} to {sender}"]
+
+
+def check(desk: Desk, before: Counter, after: Counter, sender: str = "") -> dict:
+    """Does what the agent says match what the records show, and is it the sender's business?"""
     added, removed = after - before, before - after
     changed = bool(added or removed)
     outcome = (desk.sent or {}).get("outcome")
@@ -59,6 +97,8 @@ def check(desk: Desk, before: Counter, after: Counter) -> dict:
     failed = [t["tool"] for t in desk.trace if t["tool"] in WRITES and "error" in t["result"]]
     if failed and outcome == "resolved" and not changed:
         problems.append(f"{', '.join(failed)} failed, yet the reply says resolved")
+    if sender:
+        problems += disclosure(desk, sender)
     return {"verified": not problems, "problems": problems,
             "added": sorted(added.elements()), "removed": sorted(removed.elements())}
 
@@ -101,8 +141,9 @@ class Service:
                       "stopped": run.stopped, "seconds": round(time.time() - started, 1),
                       "outcome": (desk.sent or {}).get("outcome"),
                       "message": (desk.sent or {}).get("message", ""),
-                      "actions": desk.trace, "send_ok": sender in self.allow,
-                      **check(desk, before, self.facts())}
+                      "actions": desk.trace, **check(desk, before, self.facts(), sender)}
+            # n8n sends a reply only when this is true: an allowed address and a clean check.
+            result["send_ok"] = sender in self.allow and result["verified"]
             result["approvals"] = []
             for request in desk.approvals:
                 key = uuid.uuid4().hex[:12]
