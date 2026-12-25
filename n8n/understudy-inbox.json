@@ -226,7 +226,7 @@
     {
       "parameters": {
         "chatId": "={{ $('Read the email').item.json.telegramChat }}",
-        "text": "={{ $json.sender }} needs a {{ $json.action }} on {{ $json.reference }}: EUR {{ $json.amount }}\nReason: {{ $json.reason }}\n\nOpen one link on this laptop:\nApprove: {{ $execution.resumeUrl + ($execution.resumeUrl.includes('?') ? '&' : '?') + 'decision=approve' }}\nDecline: {{ $execution.resumeUrl + ($execution.resumeUrl.includes('?') ? '&' : '?') + 'decision=decline' }}",
+        "text": "={{ $json.sender }} needs a {{ $json.approvals.action }} on {{ $json.approvals.reference }}: EUR {{ $json.approvals.amount }}\nReason: {{ $json.approvals.reason }}\n\nOpen one link on this laptop:\nApprove: {{ $execution.resumeUrl + ($execution.resumeUrl.includes('?') ? '&' : '?') + 'decision=approve' }}\nDecline: {{ $execution.resumeUrl + ($execution.resumeUrl.includes('?') ? '&' : '?') + 'decision=decline' }}",
         "additionalFields": {
           "appendAttribution": false
         }
@@ -243,7 +243,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=http://127.0.0.1:8070/approvals/{{ $('One per approval').item.json.id }}",
+        "url": "=http://127.0.0.1:8070/approvals/{{ $('One per approval').item.json.approvals.id }}",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ { decision: $json.query.decision === 'approve' ? 'approve' : 'decline' } }}",
