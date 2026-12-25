@@ -3,6 +3,8 @@
 An AI employee that does office work in a real ERP, and is judged on the records it leaves
 behind rather than on what it says it did.
 
+**Live site:** https://understudy-six-ivory.vercel.app (results, replays, and the recorded inbox runs).
+
 **Status: milestone 5 of 6.** Training is finished. Qwen3.5-4B had four rounds of
 fine-tuning on its own judge-approved practice work, on free Kaggle GPUs. Round 3 is the final
 model, served thinking first. A static results site is in `site/`. The n8n email connector is
