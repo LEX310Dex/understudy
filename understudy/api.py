@@ -285,8 +285,10 @@ def main() -> None:
                 raise SystemExit("--model understudy needs --model-url")
             return ChatModel("understudy (Qwen3.5-4B, trained)", options.model_url, "local",
                              requests_per_minute=1e9, max_wait=30,
+                             # Thinking first: the final model (round 3) meets the bar only in
+                             # this mode (docs/training-round-4.txt).
                              extra={"max_tokens": 4096,
-                                    "chat_template_kwargs": {"enable_thinking": False}})
+                                    "chat_template_kwargs": {"enable_thinking": True}})
         return make_model(name)
 
     def reset() -> None:

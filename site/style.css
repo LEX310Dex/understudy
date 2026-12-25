@@ -81,6 +81,9 @@ h1 {
 .chart .grid line { stroke: var(--hair); stroke-width: 1; }
 .chart .grid text { font: 400 12px var(--mono); fill: var(--ink-3); }
 .chart .stage { font: 400 13px var(--sans); fill: var(--ink-2); }
+.chart .stage.final { fill: var(--ink); font-weight: 600; }
+.chart .final-band { fill: var(--tint); }
+.chart .final-tag { font: 400 11px var(--mono); fill: var(--ink-3); letter-spacing: .04em; }
 .chart .series path { fill: none; stroke-width: 1.75; }
 .chart .series.a path { stroke: var(--ink); }
 .chart .series.b path { stroke: var(--ink-3); }
@@ -122,12 +125,13 @@ figcaption b { font-weight: 600; color: var(--ink); }
 .dagger { color: var(--ink); }
 table { width: 100%; border-collapse: collapse; }
 .sit th { text-align: left; font: 400 .75rem/1 var(--sans); color: var(--ink-3); padding: .6rem 0; border-bottom: 1px solid var(--ink); }
-.sit th:not(:first-child), .sit td:not(:first-child) { width: 9.5rem; }
+.sit th:not(:first-child), .sit td:not(:first-child) { width: 7rem; }
 .sit td { padding: .55rem 0; border-bottom: 1px solid var(--hair); font-size: .9375rem; vertical-align: middle; }
 .sit tr.group td { padding-top: 1.6rem; border-bottom: 1px solid var(--hair-2); font-weight: 600; }
 .sit tr.group td .sub { font: 400 .8125rem var(--mono); color: var(--ink-2); }
 .sit tbody tr:not(.group):hover td { background: var(--tint); }
 .sit .dg { color: var(--ink-3); margin-left: .3rem; }
+.sit th .short { display: none; }
 .cells { display: inline-flex; gap: 3px; vertical-align: middle; margin-right: .6rem; }
 .cell { width: 9px; height: 9px; border: 1px solid var(--hair-2); background: var(--paper); }
 .cell.on { background: var(--ink); border-color: var(--ink); }
@@ -217,6 +221,9 @@ table { width: 100%; border-collapse: collapse; }
   .sit th:not(:first-child), .sit td:not(:first-child) { width: auto; }
   .sit td { font-size: .875rem; }
   .count { display: none; }
+  .sit th .long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .sit th .short { display: inline; }
+  .sit tr.group td .sub { font-size: .6875rem; white-space: nowrap; }
   .cells { gap: 2px; margin-right: .3rem; } .cell { width: 7px; height: 7px; }
   .findings li { grid-template-columns: 1fr; gap: .2rem; }
   .chart { aspect-ratio: 4 / 3.4; }

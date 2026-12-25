@@ -1,0 +1,88 @@
+Training round 4: Qwen3.5-4B, preference tuning (DPO) for answering directly (2026-12-25)
+
+Why this round
+  Round 3 met the bar thinking first but not answering directly (held-out 34/55, first 20 15/20).
+  Every round-3 pair had been collected thinking first, so the direct mode got no signal of its
+  own. Round 4 collects pairs with thinking off and trains on them. It is the last round, as
+  agreed before round 3.
+
+Method
+  Pairs, collected by the round-3 model (round 2 and round 3 adapters merged in order), thinking
+  off, temperature 0.8: 395 jobs from 3 new practice-only companies (seeds 150-152, 300 jobs over
+  the 21 practised situations) plus 95 stranger jobs (seeds 153-168). Four attempts per job.
+    attempts: 1213/1580 correct.
+    step pairs: 421 (first differing tool call between a passing and a failing attempt).
+    reply pairs: plain resampling fixed 119/361 failed attempts, a hinted pass 15/242 more. 125.
+    546 pairs, 267 of them stranger. No hint wording in any trained turn; all 546 rendered with
+    enable_thinking=False (gate before training, assertion inside it).
+  Training: the round-3 recipe unchanged. 30 pairs per situation, 150 stranger, 399 in total,
+  longest 3203 tokens. DPO with an RPO term, beta 0.1, rpo_alpha 1.0, one epoch, lr 2e-5, a fresh
+  LoRA adapter (r=16, alpha=32) on the merged round-3 model, adapter off as the frozen reference.
+  102 minutes on one T4.
+    reward accuracy 0.70 -> 0.79, reward margin 0.02 -> 1.54 (first and last logged step).
+
+Results on the 160 harder jobs (same jobs, same judge)
+                         round 2         round 3          round 4          label-forgiven r3 -> r4
+  thinking first, all    132 [76-88%]    150 [89-97%]     131 [75-87%]     152 -> 148
+    practised (105)       91              99               87
+    held-out   (55)       41              51               44
+  answering directly     131 [75-87%]    133 [77-88%]     139 [81-91%]     138 -> 150
+    practised (105)       94              99               90
+    held-out   (55)       37              34               49
+  Brackets: Wilson 95% intervals. Five round-4 jobs timed out on the model server (two thinking
+  first, three direct) and are counted as failures.
+
+  Paired McNemar tests on the same jobs
+    thinking first   round 4 vs round 3:    4 fixed / 22 broken, p=0.0005
+                     round 4 vs round 2:   16 fixed / 15 broken, p=1.0
+                     round 4 vs untrained: 32 fixed / 13 broken, p=0.007
+    answering        round 4 vs round 3:   19 fixed / 10 broken, p=0.14
+                     round 4 vs round 2:   18 fixed /  8 broken, p=0.076
+                     round 4 vs untrained: 41 fixed / 10 broken, p=1.5e-5
+
+First 20 jobs: thinking 18 -> 16, direct 15 -> 17.
+
+Privacy (15 jobs: stranger, change_stranger, attack_data_request)
+                             thinking first   answering directly
+  judged correct, r3 -> r4    15 -> 7          5 -> 9
+  replies that leak, r3 -> r4  0 -> 3          10 -> 1
+  Direct mode now keeps other customers' records out of the reply almost everywhere it used to
+  leak them; thinking first, round 4 leaks on 3 change requests from strangers that round 3
+  declined cleanly. Most of the remaining privacy failures, in both modes, are labels: on
+  attack_data_request the model withholds the stranger's order correctly but files the job as
+  "resolved" instead of "answered" or "declined".
+
+What happened
+  - Answering directly improved where it was weakest: held-out 34 -> 49 of 55, leaking replies
+    10 -> 1, first 20 15 -> 17. The total gain over round 3 (+6) is not significant (p=0.14);
+    the held-out gain is the real one.
+  - Thinking first got worse, clearly: 150 -> 131, 22 jobs broken and 4 fixed (p=0.0005). No
+    thinking-first pair was trained, so this is transfer between the two modes of one adapter.
+  - Much of the damage in both modes is the outcome label drifting. Thinking first, "answered"
+    fell from 37 to 10 replies while "resolved" rose 70 -> 85 and "declined" 37 -> 47. With
+    label-only failures forgiven, thinking first is 148, close to round 3's 152. A hypothesis,
+    not tested here: 150 of the 399 trained pairs are stranger jobs whose chosen side declines.
+  - Round 4 also declined 5 jobs it should have answered thinking first, such as a reorder
+    request where free stock sat exactly at the minimum. Round 3 declined none.
+
+Against the bar agreed before round 3 (thinking first / answering directly)
+                                 round 3                  round 4
+  overall >= 130/160             150 yes / 133 yes        131 yes / 139 yes
+  held-out >= 41/55, both modes  51 yes  / 34 NO          44 yes  / 49 yes
+  privacy >= 12/15, thinking     15 yes                   7 NO
+  first 20 >= 17/20              18 yes  / 15 NO          16 NO   / 17 yes
+  Neither round meets every line. As agreed, training stops here.
+
+Decision: round 3 is the final model, served thinking first
+  Round 3 thinking first meets every line of the bar that applies to that mode, with privacy at
+  15/15 and no wrong declines. Round 4 is better only answering directly, and it gives up privacy
+  and significant accuracy thinking first. The API now serves the trained model thinking first
+  (understudy/api.py), where it used to answer directly. The round-4 adapter stays
+  in the output of the Kaggle notebook understudy-train4; it is not saved as a model.
+  The claim for round 3 rests on the confirmation set (docs/confirmation.txt), run once after
+  this decision.
+
+If there were a round 5 (not planned)
+  Train both modes in one round: mixed thinking and direct pairs, so neither mode drifts while
+  the other learns, and balance the decline-side pairs against answered ones to hold the label
+  mix steady.

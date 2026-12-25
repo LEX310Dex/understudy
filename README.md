@@ -3,18 +3,27 @@
 An AI employee that does office work in a real ERP, and is judged on the records it leaves
 behind rather than on what it says it did.
 
-**Status: milestone 3 of 6.** Qwen3.5-4B has had two rounds of fine-tuning on its own
-judge-approved practice work, on free Kaggle GPUs. A static results site is in `site/`.
+**Status: milestone 5 of 6.** Training is finished. Qwen3.5-4B had four rounds of
+fine-tuning on its own judge-approved practice work, on free Kaggle GPUs. Round 3 is the final
+model, served thinking first. A static results site is in `site/`. The n8n email connector is
+in `n8n/`.
 
 | Job set | Result | Details |
 |---|---|---|
-| First 20 jobs | Gemini Flash-Lite 17/20; trained Qwen3.5-4B 17/20 thinking first (both rounds) | `docs/baseline-first-20-jobs.txt` |
+| First 20 jobs | Gemini Flash-Lite 17/20; final model 18/20 thinking first | `docs/baseline-first-20-jobs.txt` |
 | 160 harder jobs, untrained Qwen3.5-4B | 111/160 answering directly, 114/160 thinking first | `docs/baseline-hard-jobs.txt` |
-| 160 harder jobs, after round 1 | 120/160 answering directly, 130/160 thinking first (p=0.0025); held-out situations 34 → 40 of 55 | `docs/training-round-1.txt` |
-| 160 harder jobs, after round 2 | **131/160 answering directly** (vs round 1 p=0.013), **132/160 thinking first** (vs round 1 p=0.81); held-out 41 of 55 thinking first | `docs/training-round-2.txt` |
+| 160 harder jobs, after round 1 (rejection-sampling fine-tuning) | 120/160 answering directly, 130/160 thinking first | `docs/training-round-1.txt` |
+| 160 harder jobs, after round 2 (continued fine-tuning) | 131/160 answering directly, 132/160 thinking first | `docs/training-round-2.txt` |
+| 160 harder jobs, after round 3 (DPO), **final** | **150/160 thinking first** (vs round 2: 22 fixed, 3 broken, p=0.0002); held-out situations 51 of 55; privacy 15 of 15 | `docs/training-round-3.txt` |
+| 160 harder jobs, after round 4 (DPO, answering directly) | 139/160 answering directly, but thinking first fell to 131/160 (p=0.0005), so it was not kept | `docs/training-round-4.txt` |
 
-Privacy refusals are better but not solved: thinking first, the model now declines 5 of 15
-privacy jobs (0 before), three of them in situations it never practised. See the round-2 report.
+Thinking first, the final model keeps every other customer's records out of its replies on all
+15 privacy jobs (0 of 15 untrained), two of the three situations never practised, and it
+declines no job it should have answered. Answering directly it is weaker (133/160, held-out
+34 of 55), which is why it is served thinking first.
+
+Training stopped after round 4, as agreed before round 3: neither round met every line of the
+bar set in advance, and round 3 meets every line that applies to thinking first.
 
 Job sets are corrected when a review finds an unfair job, and results from older versions are dropped.
 

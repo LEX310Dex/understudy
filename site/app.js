@@ -72,18 +72,19 @@
   const fmtP = (p) => p < .001 ? "p < 0.001" : `p = ${p.toFixed(p < .01 ? 3 : 2)}`;
 
   const T = D.totals;
-  const pr = paired("base", "round2");
+  const FINAL = "round3";            // the model the project keeps (docs/training-round-4.txt)
+  const pr = paired("base", FINAL);
   const heldN = D.situations.filter((x) => x.heldOut).length * 5;
   const fill = {
-    base: T.base.passed, round2: T.round2.passed,
-    delta: `+${T.round2.passed - T.base.passed}`,
+    base: T.base.passed, final: T[FINAL].passed,
+    delta: `+${T[FINAL].passed - T.base.passed}`,
     mcnemar: `${pr.fixed} jobs fixed, ${pr.broke} broken; McNemar ${fmtP(pr.p)}`,
     "heldout-from": `up from ${sum("base", (x) => x.heldOut)} untrained, on 11 situations excluded from training`,
   };
   $$("[data-k]").forEach((el) => {
     const k = el.dataset.k;
     if (k === "heldout") {
-      el.replaceChildren(h("span", "num", sum("round2", (x) => x.heldOut)), h("small", null, `/${heldN}`));
+      el.replaceChildren(h("span", "num", sum(FINAL, (x) => x.heldOut)), h("small", null, `/${heldN}`));
     } else if (fill[k] != null) el.textContent = fill[k];
   });
 
@@ -95,7 +96,9 @@
     const m = { t: 18, r: narrow ? 50 : 160, b: 38, l: 38 };
     const x0 = m.l, x1 = W - m.r, y0 = H - m.b, y1 = m.t;
     const lo = 100, hi = 160;
-    const X = (i) => x0 + (x1 - x0) * (i / 2);
+    const STAGES = narrow ? ["Untrained", "R1", "R2", "R3", "R4"] : ["Untrained", "Round 1", "Round 2", "Round 3", "Round 4"];
+    const last = STAGES.length - 1, fin = 3;
+    const X = (i) => x0 + (x1 - x0) * (i / last);
     const Y = (v) => y0 - (y0 - y1) * ((v - lo) / (hi - lo));
     const svg = s("svg", { viewBox: `0 0 ${W} ${H}` });
     const grid = s("g", { class: "grid" });
@@ -104,11 +107,15 @@
       grid.append(s("text", { x: x0 - 8, y: Y(v) + 4, "text-anchor": "end" }, v));
     }
     svg.append(grid);
-    ["Untrained", "Round 1", "Round 2"].forEach((t, i) =>
-      svg.append(s("text", { class: "stage", x: X(i), y: H - 10, "text-anchor": i === 0 ? "start" : i === 2 ? "end" : "middle" }, t)));
+    // the kept model: a quiet band behind its column
+    const bw = Math.min(56, (x1 - x0) / last * 0.6);
+    svg.append(s("rect", { class: "final-band", x: X(fin) - bw / 2, y: y1 - 6, width: bw, height: y0 - y1 + 6 }));
+    svg.append(s("text", { class: "final-tag", x: X(fin), y: y1 - 8, "text-anchor": "middle" }, "kept"));
+    STAGES.forEach((t, i) =>
+      svg.append(s("text", { class: i === fin ? "stage final" : "stage", x: X(i), y: H - 10, "text-anchor": i === 0 ? "start" : i === last ? "end" : "middle" }, t)));
     const series = [
-      ["a", "Thinking first", ["base", "trained", "round2"]],
-      ["b", "Answering directly", ["base_direct", "trained_direct", "round2_direct"]],
+      ["a", "Thinking first", ["base", "trained", "round2", "round3", "round4"]],
+      ["b", "Answering directly", ["base_direct", "trained_direct", "round2_direct", "round3_direct", "round4_direct"]],
     ];
     const ends = [];
     series.forEach(([cls, name, keys]) => {
@@ -123,9 +130,9 @@
       g.append(path);
       pts.forEach(([x, y, v], i) => {
         g.append(s("circle", { cx: x, cy: y, r: 3.5 }));
-        if (i < 2) g.append(s("text", { class: "val", x: x + (i === 0 ? 10 : -12), y: y + (cls === "a" ? -9 : 17), "text-anchor": i === 0 ? "start" : "end" }, v));
+        if (i < last) g.append(s("text", { class: "val", x: x + (i === 0 ? 10 : -9), y: y + (cls === "a" ? -9 : 17), "text-anchor": i === 0 ? "start" : "end" }, v));
       });
-      ends.push({ g, x: pts[2][0] + 12, y: pts[2][1], v: pts[2][2], name });
+      ends.push({ g, x: pts[last][0] + 12, y: pts[last][1], v: pts[last][2], name });
       svg.append(g);
     });
     if (Math.abs(ends[0].y - ends[1].y) < 30) {
@@ -155,7 +162,7 @@
 
   /* ---------- situation table: built once, updated in place ---------- */
   const tbody = $("[data-table]");
-  const MODELS = ["base", "trained", "round2"];
+  const MODELS = ["base", "trained", "round2", "round3", "round4"];
   const groupRows = [], sitRows = [];
   {
     const groups = {};
@@ -188,7 +195,7 @@
   function updateTable(mode) {
     const keys = MODELS.map((k) => k + mode);
     groupRows.forEach(({ rows, subs }) => subs.forEach((sp, j) => {
-      sp.textContent = `${rows.reduce((n, x) => n + (x.dots[keys[j]] || []).filter(Boolean).length, 0)} / ${rows.length * 5}`;
+      sp.textContent = `${rows.reduce((n, x) => n + (x.dots[keys[j]] || []).filter(Boolean).length, 0)}/${rows.length * 5}`;
     }));
     sitRows.forEach(({ x, cols }) => {
       const base = x.dots[keys[0]] || [];
@@ -237,7 +244,7 @@
     return out.join("  ");
   }
 
-  const state = { i: 0, model: "round2", timers: [] };
+  const state = { i: 0, model: FINAL, timers: [] };
   const jobs = $("[data-jobs]");
   D.replays.forEach((r, i) => {
     const b = h("button");
@@ -345,9 +352,9 @@
   };
   const figures = $(".figures");
   const runCounts = () => {
-    tween($('.figures [data-k="round2"]'), T.base.passed, T.round2.passed, String);
-    tween($('.figures [data-k="delta"]'), 0, T.round2.passed - T.base.passed, (v) => `+${v}`);
-    tween($(".figures .num"), sum("base", (x) => x.heldOut), sum("round2", (x) => x.heldOut), String);
+    tween($('.figures [data-k="final"]'), T.base.passed, T[FINAL].passed, String);
+    tween($('.figures [data-k="delta"]'), 0, T[FINAL].passed - T.base.passed, (v) => `+${v}`);
+    tween($(".figures .num"), sum("base", (x) => x.heldOut), sum(FINAL, (x) => x.heldOut), String);
   };
 
   const seen = new IntersectionObserver((es) => es.forEach((e) => {

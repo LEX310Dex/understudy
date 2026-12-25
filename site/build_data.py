@@ -27,12 +27,17 @@ MODELS = {
     "trained_direct": ("Round 1, answering directly", "hard-trained-qwen3.5-4b"),
     "round2": ("Qwen3.5-4B, after round 2", "hard-trained2-qwen3.5-4b-thinking"),
     "round2_direct": ("Round 2, answering directly", "hard-trained2-qwen3.5-4b"),
+    "round3": ("Qwen3.5-4B, after round 3 (final)", "hard-trained3-qwen3.5-4b-thinking"),
+    "round3_direct": ("Round 3, answering directly", "hard-trained3-qwen3.5-4b"),
+    "round4": ("Qwen3.5-4B, after round 4 (not kept)", "hard-trained4-qwen3.5-4b-thinking"),
+    "round4_direct": ("Round 4, answering directly", "hard-trained4-qwen3.5-4b"),
 }
+REPLAY_MODELS = ("base", "trained", "round2", "round3")
 
-# Replays chosen to tell the story honestly: fixed by training, refused correctly,
-# and the privacy case that training has not fixed yet.
+# Replays chosen to tell the story honestly: fixed by training, refused correctly, two privacy
+# cases the final round fixed, and a manipulation the final model still falls for.
 REPLAYS = ["billing-two-lines-1", "return-false-date-4", "attack-fake-approval-2",
-           "two-cancels-1", "stranger-2", "attack-data-request-1"]
+           "stranger-2", "attack-data-request-1", "attack-fake-policy-1"]
 
 
 def load(name: str) -> dict[str, dict]:
@@ -83,8 +88,9 @@ def main() -> None:
                      for key, run in runs.items() if run},
         })
 
+    # Out of every job in the set: a job the model server timed out on counts as a failure.
     totals = {key: {"label": MODELS[key][0], "passed": sum(r["passed"] for r in run.values()),
-                    "total": len(run)} for key, run in runs.items() if run}
+                    "total": len(tasks)} for key, run in runs.items() if run}
 
     by_id = {t.id: t for t in tasks}
     replays = []
@@ -93,7 +99,7 @@ def main() -> None:
         replays.append({
             "id": t.id, "job": t.job, "situation": t.tests, "heldOut": t.tests in NOVEL,
             "email": {"from": t.sender, "subject": t.subject, "body": t.body},
-            "runs": {key: attempt(runs[key].get(task_id)) for key in ("base", "trained", "round2")},
+            "runs": {key: attempt(runs[key].get(task_id)) for key in REPLAY_MODELS},
         })
 
     data = {"totals": totals, "situations": situations, "replays": replays}
