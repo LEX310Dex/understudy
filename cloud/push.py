@@ -36,7 +36,8 @@ MODELS = ROOT / "models"
 
 # Later rounds reuse a job's script with ROUND set: name -> (script, round).
 ROUNDS = {"practice2": ("practice", 2), "train2": ("train", 2), "prefs3": ("prefs", 3),
-          "train3": ("train", 3), "prefs4": ("prefs", 4), "train4": ("train", 4)}
+          "train3": ("train", 3), "prefs4": ("prefs", 4), "train4": ("train", 4),
+          "confirm3": ("confirm", 3), "confirm4": ("confirm", 4)}
 
 # Jobs that read the output of an earlier job, and private datasets they read.
 INPUTS = {"train": ["practice"], "train2": ["practice2"], "train3": ["prefs3"],
@@ -44,7 +45,9 @@ INPUTS = {"train": ["practice"], "train2": ["practice2"], "train3": ["prefs3"],
 DATASETS = {"practice2": ["adapter-round1"], "train2": ["adapter-round1"],
             "prefs3": ["adapter-round2"], "train3": ["adapter-round2"],
             "prefs4": ["adapter-round2", "adapter-round3"],
-            "train4": ["adapter-round2", "adapter-round3"]}
+            "train4": ["adapter-round2", "adapter-round3"],
+            "confirm3": ["adapter-round2", "adapter-round3"],
+            "confirm4": ["adapter-round2", "adapter-round3", "adapter-round4"]}
 
 UNPACK = '''import base64, io, sys, zipfile
 zipfile.ZipFile(io.BytesIO(base64.b64decode("""{payload}"""))).extractall("/kaggle/working/src")
