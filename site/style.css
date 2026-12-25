@@ -385,3 +385,9 @@ table { width: 100%; border-collapse: collapse; }
 .flow-canvas .call.thinking { font-style: italic; font-weight: 400; }
 .st.think .st-title { color: var(--ink-2); }
 .st.think .st-detail { font: italic 400 .875rem/1.55 var(--sans); }
+
+/* ---------- design drawing (Figure 2) ---------- */
+.design-frame { border: 1px solid var(--hair); background: #171717; overflow-x: auto; overscroll-behavior-x: contain; }
+.design-frame a { display: block; }
+.design-frame img { display: block; width: 100%; height: auto; }
+@media (max-width: 1000px) { .design-frame img { width: 960px; max-width: none; } }

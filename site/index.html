@@ -166,20 +166,20 @@
       <h2 class="label" id="method-title"><span>4</span>Method</h2>
       <div class="body cols">
         <div>
-          <h3><span>3.1</span>Environment</h3>
+          <h3><span>4.1</span>Environment</h3>
           <p>A real Odoo 19 Community instance on PostgreSQL, seeded with customers, products, orders and
             invoices. The agent acts only through tools: reading orders, invoices, stock and policies;
             posting credits; booking returns; changing or cancelling orders; purchasing; and requesting a
             manager's approval. Monetary limits are enforced inside the tools, not stated in the prompt.</p>
         </div>
         <div>
-          <h3><span>3.2</span>Judge</h3>
+          <h3><span>4.2</span>Judge</h3>
           <p>Business facts are snapshotted before and after every run. A job passes only if every expected
             record appears, nothing else changes, the reply is filed under the correct outcome, it contains the
             facts the customer needs, and it discloses nothing it should not.</p>
         </div>
         <div>
-          <h3><span>3.3</span>Training</h3>
+          <h3><span>4.3</span>Training</h3>
           <p>Rounds 1 and 2: rejection sampling with rationalisation. The model attempts practice jobs at
             companies disjoint from the test set; attempts the judge passes become training data, and unsolved
             jobs are retried with a private hint that must not appear in any example. Rounds 3 and 4: DPO with
@@ -187,13 +187,32 @@
             first step where they differ. LoRA, rank 16, on free Kaggle GPUs.</p>
         </div>
         <div>
-          <h3><span>3.4</span>Evaluation</h3>
+          <h3><span>4.4</span>Evaluation</h3>
           <p>160 hard test jobs across 32 situations, 11 of which are never practised. Results are reported with
             Wilson intervals and paired McNemar tests on the same jobs, in two reasoning modes. The bar for
             stopping was agreed before round 3. A separate confirmation set, fixed before training, was run once on
             the kept model: 150 of 160 thinking first, 49 of 55 never-practised, 35 fixed and none broken against
             the untrained model (p &lt; 10<sup>−10</sup>).</p>
         </div>
+      </div>
+    </div>
+    <div class="row">
+      <p class="label sub">Design</p>
+      <div class="body">
+        <figure class="fig design">
+          <div class="design-frame">
+            <a href="img/n8n-design.webp" aria-label="Open the n8n design drawing at full size">
+              <img src="img/n8n-design.webp" width="2000" height="474" loading="lazy" decoding="async"
+                alt="The n8n drawing of the full agent: Gmail, Telegram and nightly triggers feed a model choice, then the Understudy agent with its Odoo tools and a Telegram approval step, a check of its claims against Odoo, routing of the answer by channel, and a log.">
+            </a>
+          </div>
+          <figcaption><b>Figure 2.</b> The agent as first drawn in n8n, on 23 December, before it was built: three ways
+            in (customer email, Telegram, a nightly stock check), a choice between the small model and a bigger one,
+            the clerk and its tools, a check of its claims against Odoo, the owner's approval on Telegram, and a log.
+            Built and recorded in section 3: the email path, the tools, the record check and the Telegram approval.
+            Not built: the Telegram and nightly triggers, the model choice, the web and Drive tools, and the sheet log
+            (the API keeps its own log). The warning marks are missing credentials on the drawing canvas.</figcaption>
+        </figure>
       </div>
     </div>
   </section>
