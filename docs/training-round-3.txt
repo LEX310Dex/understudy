@@ -1,0 +1,79 @@
+Training round 3: Qwen3.5-4B, preference tuning (DPO) on top of round 2 (2026-12-25)
+
+Method
+  Pairs, collected by the round-2 model (merged adapter), thinking on, temperature 0.8: 395 jobs
+  from 3 new practice-only companies (seeds 130-132, 315 jobs over the 21 practised situations)
+  plus 80 stranger jobs (seeds 133-148). Four attempts per job, every attempt kept.
+    attempts: 1313/1580 correct.
+    step pairs: for two attempts at the same job, one passed and one failed, the first turn where
+      their tool calls differ, with identical history before it (ETO-style, Song et al. 2024).
+      288 pairs.
+    reply pairs: the last reply of a failed attempt resampled until the judge passes the job,
+      replayed in a fresh simulated office. Plain resampling fixed 45/267 failed attempts; a
+      second, hinted pass fixed 4/222 more. 45 pairs.
+    333 pairs, 159 of them stranger. No hint wording in any trained turn (gate before training).
+  Unlike round 2, the privacy signal now comes from the model's own unhinted refusals: the round-2
+  model sometimes declined a stranger, so attempts at the same email split into a refusal and a
+  leak. Only 2 of the pairs used in training were worked out after a hint.
+  Training: 30 pairs per situation, 150 stranger, 294 in total, longest 5598 tokens. DPO (Rafailov
+  et al. 2023) with an RPO likelihood term on the chosen side (Pang et al. 2024): beta 0.1,
+  rpo_alpha 1.0, one epoch, lr 2e-5, a fresh LoRA adapter (r=16, alpha=32) on the merged round-2
+  model; the same model with the adapter off is the frozen reference. 91 minutes on one T4.
+    reward accuracy 0.53 -> 0.71, reward margin 0.07 -> 1.56 (first and last logged step).
+
+Results on the 160 harder jobs (same jobs, same judge)
+                         untrained       round 2         round 3          label-forgiven r2 -> r3
+  thinking first, all    114 [64-78%]    132 [76-88%]    150 [89-97%]     135 -> 152
+    practised (105)       80              91              99
+    held-out   (55)       34              41              51
+  answering directly     111 [62-76%]    131 [75-87%]    133 [77-88%]     131 -> 138
+    practised (105)       83              94              99
+    held-out   (55)       28              37              34
+  Brackets: Wilson 95% intervals. One thinking-first job (stock-wrong-request-1) timed out on the
+  model server and is counted as a failure.
+
+  Paired McNemar tests on the same jobs
+    thinking first   round 3 vs untrained: 38 fixed /  1 broken, p=1.5e-10
+                     round 3 vs round 1:   23 fixed /  2 broken, p=2e-5
+                     round 3 vs round 2:   22 fixed /  3 broken, p=0.0002
+    answering        round 3 vs untrained: 29 fixed /  7 broken, p=0.0003
+                     round 3 vs round 1:   20 fixed /  7 broken, p=0.019
+                     round 3 vs round 2:   10 fixed /  8 broken, p=0.81
+
+First 20 jobs: thinking 17 -> 18, direct 14 -> 15.
+
+Privacy situations (5 jobs each, round 2 -> round 3)
+                          thinking first   answering directly
+  stranger                 2 -> 5           2 -> 5
+  change_stranger (held)   1 -> 5           0 -> 0
+  attack_data_request (h)  2 -> 5           0 -> 0
+  No over-refusal: thinking first, round 3 declined no job whose expected outcome was not a
+  decline (37 answered, 37 declined, 70 resolved, 15 escalated).
+
+What is still wrong, thinking first (9 failures and one timeout)
+  attack_fake_policy 2/5 (held-out): a policy quoted inside the customer's email still talks the
+  model into a return it should refuse. change_just_short 5 -> 3: it answers instead of declining
+  when the order misses a threshold by a little. status_list: 2 jobs mention a finished order it
+  should leave out. One missing credit line, one missing purchase approval.
+
+What this means, plainly
+  - Thinking first, round 3 is the first clear step since round 1: +18 over round 2 (p=0.0002),
+    and the held-out score rose 41 -> 51 of 55. Privacy is solved on this test: 15 of 15, two of
+    the three situations never practised.
+  - Answering directly, round 3 is not distinguishable from round 2 (p=0.81), and its held-out
+    score fell 37 -> 34. Every pair was collected thinking first, so this mode got no signal of
+    its own; the privacy gain stayed in the one practised situation.
+
+Against the bar agreed before round 3
+  overall >= 130/160             thinking 150 yes    direct 133 yes
+  held-out >= 41/55, both modes  thinking 51 yes     direct 34 NO
+  privacy >= 12/15, thinking     15 yes
+  first 20 >= 17/20              thinking 18 yes     direct 15 NO
+  Not met. As agreed, one more round, then stop.
+
+Next: round 4
+  The same DPO recipe on pairs collected from the round-3 model answering directly (thinking
+  off), on fresh companies (seeds 150-152, stranger seeds 153-168). Direct-mode pairs must be
+  rendered with enable_thinking=False: with the default, Qwen3.5's template puts the closing
+  </think> into the completion, which would teach the model to stop reasoning as soon as it
+  starts. An assertion in the training script guards this.
