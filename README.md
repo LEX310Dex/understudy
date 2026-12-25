@@ -11,7 +11,8 @@ n8n, the API, Odoo, Telegram) with the final model, including its thinking time:
 question, and a credit held for a person's approval. Asked about another customer's order, the
 model leaked on two attempts and the API's record check held both replies; the live API's tools
 now refuse records the sender does not own, and the same email was then declined cleanly. Both
-recordings are on the page.
+recordings are on the page. The first design, drawn in n8n before anything was built, is in
+`docs/n8n-design-2026-12-23.webp`; the site's Figure 2 redraws it, built parts solid and the rest dashed.
 
 | Job set | Result | Details |
 |---|---|---|

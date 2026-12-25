@@ -386,8 +386,17 @@ table { width: 100%; border-collapse: collapse; }
 .st.think .st-title { color: var(--ink-2); }
 .st.think .st-detail { font: italic 400 .875rem/1.55 var(--sans); }
 
-/* ---------- design drawing (Figure 2) ---------- */
-.design-frame { border: 1px solid var(--hair); background: #171717; overflow-x: auto; overscroll-behavior-x: contain; }
-.design-frame a { display: block; }
-.design-frame img { display: block; width: 100%; height: auto; }
-@media (max-width: 1000px) { .design-frame img { width: 960px; max-width: none; } }
+/* ---------- system diagram (Figure 2): solid = built, dashed = designed only ---------- */
+.arch svg { display: block; width: 100%; height: auto; overflow: visible; }
+.arch .arch-tall { display: none; max-width: 420px; }
+@media (max-width: 1180px) { .arch .arch-wide { display: none; } .arch .arch-tall { display: block; } }
+.arch .box { fill: var(--paper); stroke: var(--ink); stroke-width: 1.25; }
+.arch .box.plan { stroke: var(--ink-3); stroke-dasharray: 4 3; }
+.arch .frame { fill: var(--tint); stroke: var(--hair-2); }
+.arch .t { font: 500 12px var(--sans); fill: var(--ink); }
+.arch .t.plan { fill: var(--ink-3); font-weight: 400; }
+.arch .t.strong { font-weight: 600; }
+.arch .s { font: 400 12px var(--mono); fill: var(--ink-3); }
+.arch .edge { fill: none; stroke: var(--ink-2); stroke-width: 1.25; }
+.arch .edge.plan { stroke: var(--ink-3); stroke-dasharray: 4 3; }
+.arch .head { fill: var(--ink-2); }
