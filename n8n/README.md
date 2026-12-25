@@ -12,8 +12,11 @@ tested with. Everything listens on this machine only.
 ## Start
 
 ```powershell
-.\n8n\start.ps1 -Allow your.spare@gmail.com
+.\n8n\start.ps1 -Allow you@personal.example
 ```
+
+The spare Gmail plays the office inbox; the allowed address is the one you send test emails
+from, playing the customer.
 
 Then open http://localhost:5678. The first visit asks you to create the n8n owner account (local
 only).
@@ -36,7 +39,9 @@ The Approve / Decline buttons open a `localhost` link, so press them in Telegram
 Cloudflare quick tunnel set as `WEBHOOK_URL`.
 
 To make yourself a known customer, so the clerk can look up "your" orders, start the API with
-`--customer "Harbor Legal=your.spare@gmail.com"`.
+`--customer "Harbor Legal=you@personal.example"` (the address you send from).
+
+Google keeps a Testing-mode sign-in for 7 days; after that, sign in again on the credential.
 
 ## Limits
 
